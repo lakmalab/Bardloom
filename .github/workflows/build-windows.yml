@@ -1,0 +1,86 @@
+name: Build Windows installer
+
+on:
+  workflow_dispatch:        # the "Run workflow" button on the Actions tab
+  push:
+    tags: ["v*"]            # pushing a tag such as v7u also makes a release
+
+permissions:
+  contents: write
+
+jobs:
+  windows:
+    runs-on: windows-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+
+      - name: Install packages
+        run: |
+          python -m pip install --upgrade pip
+          pip install -r requirements.txt pyinstaller
+
+      - name: Read the version
+        id: ver
+        shell: pwsh
+        run: |
+          $v = (Select-String -Path app.py -Pattern '^VERSION = "v?([^"]+)"').Matches[0].Groups[1].Value
+          "version=$v" | Out-File -FilePath $env:GITHUB_OUTPUT -Append
+          Write-Host "Version $v"
+
+      - name: Build the program
+        run: pyinstaller clapboard.spec --noconfirm
+
+      - name: Check the built program
+        shell: pwsh
+        run: |
+          $env:CLAPBOARD_DATA = Join-Path $env:RUNNER_TEMP "cb-data"
+          # 1. bundled files, ffmpeg and the data folder
+          & dist\Clapboard\Clapboard.exe --selftest
+          if ($LASTEXITCODE -ne 0) { throw "Self-test failed" }
+          # 2. it really starts and answers
+          $p = Start-Process -FilePath dist\Clapboard\Clapboard.exe -PassThru
+          $ok = $false
+          foreach ($i in 1..40) {
+            Start-Sleep -Seconds 1
+            try {
+              $r = Invoke-RestMethod -Uri http://127.0.0.1:7860/api/ping -TimeoutSec 2
+              if ($r.app -eq "clapboard") { $ok = $true; break }
+            } catch {}
+          }
+          try {
+            $page = Invoke-WebRequest -Uri http://127.0.0.1:7860/ -UseBasicParsing -TimeoutSec 5
+            if ($page.Content -notmatch "Clapboard") { $ok = $false }
+          } catch { $ok = $false }
+          Stop-Process -Id $p.Id -Force -ErrorAction SilentlyContinue
+          if (-not $ok) { throw "The program did not start or the page did not load" }
+          Write-Host "Start-up check passed"
+
+      - name: Make the installer
+        shell: pwsh
+        run: |
+          if (-not (Get-Command iscc -ErrorAction SilentlyContinue) -and -not (Test-Path "${env:ProgramFiles(x86)}\Inno Setup 6\ISCC.exe")) {
+            choco install innosetup -y --no-progress
+          }
+          $iscc = "${env:ProgramFiles(x86)}\Inno Setup 6\ISCC.exe"
+          & $iscc "/DAppVersion=${{ steps.ver.outputs.version }}" installer.iss
+          if ($LASTEXITCODE -ne 0) { throw "Inno Setup failed" }
+
+      - name: Make the portable zip
+        shell: pwsh
+        run: |
+          Compress-Archive -Path dist\Clapboard -DestinationPath "installer_out\Clapboard-${{ steps.ver.outputs.version }}-windows-portable.zip"
+
+      - uses: actions/upload-artifact@v4
+        with:
+          name: Clapboard-windows
+          path: installer_out/*
+
+      - name: Attach to the release (tags only)
+        if: startsWith(github.ref, 'refs/tags/')
+        uses: softprops/action-gh-release@v2
+        with:
+          files: installer_out/*
