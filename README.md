@@ -1,6 +1,6 @@
-# Clapboard
+# BardLoom
 
-*Formerly Local Director.* Turn a story into a storyboard, stills and AI video clips, on your own PC or with cloud services. Current version: **v7u**.
+Turn a story into a storyboard, stills and AI video clips, on your own PC or with cloud services. BardLoom was previously named Clapboard. Current version: **v7u**.
 
 Your story -> beats -> dialogue -> stills -> MiniMax H3 clips (ComfyUI or fal.ai) -> one finished film.
 

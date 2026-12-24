@@ -1,5 +1,5 @@
-# PyInstaller recipe for Clapboard. Build with:  pyinstaller clapboard.spec --noconfirm
-# The result is the folder dist/Clapboard/ (Clapboard.exe on Windows).
+# PyInstaller recipe for BardLoom. Build with:  pyinstaller clapboard.spec --noconfirm
+# The result is the folder dist/BardLoom/ (BardLoom.exe on Windows).
 from PyInstaller.utils.hooks import collect_data_files
 
 datas = [("static", "static"), ("default_workflows", "default_workflows"), ("LICENSE", ".")]
@@ -17,9 +17,9 @@ pyz = PYZ(a.pure)
 exe = EXE(
     pyz, a.scripts, [],
     exclude_binaries=True,
-    name="Clapboard",
+    name="BardLoom",
     console=True,  # keeps a small window open; closing it quits the app, and error messages stay visible
     icon="assets/clapboard.ico",
     upx=False,  # UPX-packed programs are flagged by antivirus far more often
 )
-coll = COLLECT(exe, a.binaries, a.datas, name="Clapboard", upx=False)
+coll = COLLECT(exe, a.binaries, a.datas, name="BardLoom", upx=False)

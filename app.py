@@ -310,10 +310,11 @@ def media_dir(pid, kind):
 def new_project(name):
     pid = f"{slugify(name)}-{uuid.uuid4().hex[:4]}"
     c = cfg()["film"]
+    default_aspect = cloud.settings(cfg().get("cloud")).get("aspect", "16:9")
     proj = {
         "id": pid, "name": name or "Untitled film", "created": now(), "updated": now(),
         "theme": "", "notes": "", "duration_sec": 120, "clip_seconds": c["clip_seconds"],
-        "language": c["language"],
+        "language": c["language"], "aspect_ratio": default_aspect,
         "style_pref": "", "auto_length": True,
         "title": "", "logline": "", "style_bible": "",
         "characters": [], "locations": [], "refs": [], "beats": [], "costumes": {}, "sets": {}, "use_costumes": True, "avoid": "", "start_from_stills": False, "pin_next_still": False, "schema": 4,
@@ -414,7 +415,7 @@ LANES = {"llm": queue.Queue(), "comfy": queue.Queue(), "tools": queue.Queue()}
 def submit(lane, kind, label, fn, pid=None, bid=None):
     job = {"id": uuid.uuid4().hex[:10], "lane": lane, "kind": kind, "label": label, "pid": pid, "bid": bid,
            "status": "queued", "message": "Waiting in queue", "reasoning": "", "progress": 0.0, "error": None,
-           "cancel": False, "created": time.time()}
+           "cancel": False, "created": time.time(), "started": None, "finished": None}
     with LOCK:
         JOBS[job["id"]] = job
         JOB_ORDER.append(job["id"])
@@ -435,8 +436,10 @@ def worker(lane):
         job, fn = q.get()
         if job["cancel"] or job["status"] == "cancelled":
             job["status"] = "cancelled"
+            job["finished"] = time.time()
             continue
         job["status"] = "running"
+        job["started"] = time.time()
         job["message"] = "Starting"
         try:
             fn(job)
@@ -450,6 +453,8 @@ def worker(lane):
             job["status"] = "error"
             job["error"] = str(e)
             job["message"] = str(e)
+        finally:
+            job["finished"] = time.time()
 
 
 # --------------------------------------------------------------------------- ComfyUI
@@ -1681,8 +1686,11 @@ def job_minimax(pid, bid, seconds, draft=False, make_final=False, test=False, ke
         for v in plan["voices"]:
             job["message"] = "Uploading voice samples"
             audio.append(upload_file(media_dir(pid, "refs") / v["file"]))
+        aspect = proj.get("aspect_ratio") or cfg()["cloud"].get("aspect", "16:9")
         width = (mm.get("draft_width") or 1344) if draft else (mm.get("width") or None)
         height = (mm.get("draft_height") or 768) if draft else (mm.get("height") or None)
+        if draft or width or height or aspect != "16:9":
+            width, height = local_video_dimensions(width or 1344, height or 768, aspect)
         seed = seed if seed is not None else random.randint(0, 2 ** 53)
         graph = h3.build(wf, plan["prompt"], refs, seconds, first_frame=first, ref_audios=audio, skip_loras=mm.get("skip_loras", []),
                          prefix=f"local-director/{pid}/scene{i + 1:02d}", width=width, height=height, seed=seed,
@@ -1717,6 +1725,18 @@ def clip_length_info(path, planned):
     except RuntimeError:
         return {}
     return {"real_seconds": real, "short": h3.short_clip(planned, real)}
+
+
+def local_video_dimensions(width, height, aspect):
+    """Keep the configured pixel area while matching a supported video aspect ratio."""
+    supported = {"21:9", "16:9", "4:3", "1:1", "3:4", "9:16"}
+    if aspect not in supported:
+        aspect = "16:9"
+    ratio_w, ratio_h = (int(x) for x in aspect.split(":"))
+    pixels = max(32 * 32, int(width or 1344) * int(height or 768))
+    w = math.sqrt(pixels * ratio_w / ratio_h)
+    h = math.sqrt(pixels * ratio_h / ratio_w)
+    return max(32, round(w / 32) * 32), max(32, round(h / 32) * 32)
 
 
 def minimax_cloud(job, pid, proj, i, seconds, draft, make_final, seed, test=False):
@@ -1763,7 +1783,8 @@ def minimax_cloud(job, pid, proj, i, seconds, draft, make_final, seed, test=Fals
         urls = [cloud.fal_upload(c, p) for p in images]
         audio = [cloud.fal_upload(c, refs_dir / v["file"]) for v in plan["voices"]]
         seed = seed if seed is not None else random.randint(0, 2 ** 31 - 1)
-        args = cloud.fal_args(c, plan["prompt"], seconds, res, urls, audio, seed)
+        args = cloud.fal_args(c, plan["prompt"], seconds, res, urls, audio, seed,
+                              aspect=proj.get("aspect_ratio") or c.get("aspect", "16:9"))
         job["message"] = f"Sending scene {i + 1} to fal.ai ({res}, about ${cost:.2f})"
         data, rid = cloud.fal_video(c, args, job)
         paid = True
@@ -2169,7 +2190,7 @@ def api_projects():
     return jsonify(items)
 
 
-PROJECT_FIELDS = {"name", "theme", "notes", "duration_sec", "clip_seconds", "language", "style_pref", "auto_length", "score", "title",
+PROJECT_FIELDS = {"name", "theme", "notes", "duration_sec", "clip_seconds", "language", "aspect_ratio", "style_pref", "auto_length", "score", "title",
                   "logline", "style_bible", "characters", "locations", "use_costumes", "auto_director", "avoid", "start_from_stills", "pin_next_still", "cut"}
 
 
@@ -2193,6 +2214,10 @@ def api_project(pid):
                                     "music_db": max(-40.0, min(0.0, float(v.get("music_db", old.get("music_db", -18)) or -18)))}
                         except (TypeError, ValueError):
                             raise ApiError("Fade and music volume must be numbers.")
+                    elif k == "aspect_ratio":
+                        if v not in ("21:9", "16:9", "4:3", "1:1", "3:4", "9:16"):
+                            raise ApiError("Choose a supported video aspect ratio.")
+                        p[k] = v
                     else:
                         p[k] = int(v) if k in ("duration_sec", "clip_seconds") else v
             if "characters" in body or "locations" in body:
@@ -3102,7 +3127,7 @@ def api_open(pid):
 # --------------------------------------------------------------------------- routes: jobs
 def job_public(j):
     return {k: j[k] for k in ("id", "lane", "kind", "label", "pid", "bid", "status", "message", "reasoning", "progress",
-                              "error", "created")}
+                              "error", "created", "started", "finished")}
 
 
 @app.route("/api/jobs")
@@ -3120,6 +3145,7 @@ def api_job_cancel(jid):
     if j["status"] == "queued":
         j["status"] = "cancelled"
         j["message"] = "Cancelled"
+        j["finished"] = time.time()
     return jsonify(job_public(j))
 
 
@@ -3224,7 +3250,7 @@ def selftest():
         t.unlink()
     except OSError as e:
         problems.append(f"data folder is not writable: {e}")
-    print(f"Clapboard {VERSION} data folder: {DATA}")
+    print(f"BardLoom {VERSION} data folder: {DATA}")
     print("SELFTEST OK" if not problems else "SELFTEST FAILED: " + "; ".join(problems))
     raise SystemExit(1 if problems else 0)
 
@@ -3235,7 +3261,7 @@ def main():
     port = 7860
     if not _port_free(port):
         if _is_clapboard(port):  # already running: just show it again instead of starting a second copy
-            print(f"\n  Clapboard is already running at http://127.0.0.1:{port}\n")
+            print(f"\n  BardLoom is already running at http://127.0.0.1:{port}\n")
             if FROZEN or os.environ.get("CLAPBOARD_OPEN") == "1":
                 import webbrowser
                 webbrowser.open(f"http://127.0.0.1:{port}")
@@ -3244,7 +3270,7 @@ def main():
         if not port:
             raise SystemExit("Ports 7860-7899 are all in use. Close other programs and try again.")
     url = f"http://127.0.0.1:{port}"
-    print(f"\n  Clapboard {VERSION} running at {url}")
+    print(f"\n  BardLoom {VERSION} running at {url}")
     print(f"  Your projects and settings are in: {DATA}")
     print("  Close this window to quit.\n")
     if FROZEN or os.environ.get("CLAPBOARD_OPEN") == "1":  # start.bat opens the browser itself

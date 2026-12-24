@@ -209,11 +209,11 @@ def fal_upload(c, path):
     raise CloudError(f"fal.ai would not take the file {path.name}.")
 
 
-def fal_args(c, prompt, seconds, res, images, audios=(), seed=None):
+def fal_args(c, prompt, seconds, res, images, audios=(), seed=None, aspect=None):
     s = settings(c)
     m = model_of(c)
     args = {"prompt": translate_prompt(prompt), "duration": clip_length(c, seconds), "resolution": res,
-            "aspect_ratio": s["aspect"] if s["aspect"] in ASPECTS else "16:9"}
+            "aspect_ratio": aspect if aspect in ASPECTS else s["aspect"] if s["aspect"] in ASPECTS else "16:9"}
     args["prompt_expansion_mode"] = s["expansion"] if s["expansion"] in m["expansion"] else "disabled"
     if images:
         args["reference_image_urls"] = list(images)

@@ -3,7 +3,7 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1">
-<title>Clapboard</title>
+<title>BardLoom</title>
 <link rel="preconnect" href="https://fonts.googleapis.com"><link href="https://fonts.googleapis.com/css2?family=Figtree:wght@400;500;600;700&family=Sora:wght@500;600;700&display=swap" rel="stylesheet">
 <style>
 :root{--bg:#0e1014;--panel:#161920;--panel2:#1d212a;--line:#2a2f3b;--text:#e9ebf1;--mute:#8b93a6;--accent:#e8a33d;--blue:#5b8def;--ok:#4cc38a;--err:#ef6461;--r:10px}
@@ -207,6 +207,142 @@ a.b{display:inline-block;text-decoration:none;color:var(--text);border:1px solid
 .libitem,.item{background:var(--panel2);border-color:var(--line)}
 .warn{background:#2a2110;border-color:#6b5420}
 @media(max-width:900px){.dgrid{grid-template-columns:1fr;overflow:auto}.dleft,.dright{overflow:visible}header{flex-wrap:wrap;height:auto;padding:8px 14px}}
+/* Persistent job queue sidebar */
+body{padding:0}
+main{max-width:none;margin:0 326px 0 0;padding:22px 28px}
+#jobs{position:fixed;top:80px;right:0;bottom:0;left:auto;width:306px;min-height:0;padding:12px 14px 16px;display:flex;flex-direction:column;align-items:stretch;gap:9px;overflow-x:hidden;overflow-y:auto;border-top:0;border-left:1px solid var(--line);z-index:30;transition:width .22s ease,padding .22s ease}
+.jobs-head{position:sticky;top:-12px;z-index:2;display:flex;align-items:center;justify-content:space-between;gap:8px;margin:-12px -14px 2px;padding:12px 14px 10px;background:#0b0e14f5;border-bottom:1px solid var(--line);backdrop-filter:blur(12px);font-size:11px;font-weight:700;letter-spacing:.06em}
+.jobs-head button{flex:none;width:28px;height:26px;border:1px solid var(--line);border-radius:7px;background:var(--panel2);color:var(--text);cursor:pointer;font-size:14px}
+.jobs-head button:hover{color:var(--accent);border-color:var(--accent)}
+.lib{grid-template-columns:repeat(auto-fill,minmax(220px,260px));align-items:stretch;gap:12px}
+.libitem{padding:9px;gap:7px;border-radius:11px;background:linear-gradient(150deg,#191d26,#12151c);transition:border-color .15s,transform .15s}
+.libitem:hover{border-color:#ffffff30;transform:translateY(-1px)}
+.libitem img{height:164px;background:#090b10}
+.add-ref-card{min-height:164px;align-self:start;border:1px dashed #555d70;border-radius:11px;background:linear-gradient(145deg,#171b24,#11141b);overflow:hidden;transition:border-color .15s,background .15s}
+.add-ref-card:hover,.add-ref-card[open]{border-color:var(--accent);background:linear-gradient(145deg,#1c202a,#13161e)}
+.add-ref-card>summary{display:flex;min-height:164px;margin:0;padding:20px;align-items:center;justify-content:center;flex-direction:column;gap:7px;list-style:none;text-align:center;color:var(--text)}
+.add-ref-card>summary::-webkit-details-marker{display:none}
+.add-ref-card>summary small{color:var(--mute);font-weight:400}
+.add-ref-plus{display:grid;place-items:center;width:43px;height:43px;border:1px solid #e8a33d65;border-radius:14px;background:#e8a33d17;color:var(--accent);font-size:27px;font-weight:400;line-height:1}
+.add-ref-form{padding:4px 12px 13px;border-top:1px solid var(--line)}
+.add-ref-form label{margin-top:9px}
+.add-ref-form .row2>*{flex:1;min-width:0}
+.cast-empty{display:flex;align-items:center;justify-content:center;min-height:164px;padding:18px;border:1px dashed var(--line);border-radius:11px;color:var(--mute);font-size:12px;text-align:center}
+.job{width:100%;min-width:0;max-width:none;flex:none;padding:10px 11px}
+.job .m{white-space:normal;overflow-wrap:anywhere}
+.job-meta{display:flex;justify-content:space-between;gap:8px;align-items:center}
+.job-time{color:var(--mute);font-size:11px;white-space:nowrap}
+.job-mini{position:relative;display:grid;place-items:center;width:36px;height:36px;flex:none;border:1px solid var(--line);border-radius:10px;background:var(--panel2);font-size:17px;cursor:pointer}
+.job-mini:hover{border-color:var(--accent);transform:translateY(-1px)}
+.job-mini i{position:absolute;right:3px;top:3px;width:7px;height:7px;border-radius:50%;background:var(--mute)}
+.job-mini.running i,.job-mini.queued i{background:var(--accent)}.job-mini.done i{background:var(--ok)}.job-mini.error i{background:var(--err)}
+#jobs>.b{align-self:flex-start}
+#drawer{top:60px;right:306px;bottom:0;width:min(1180px,calc(100vw - 306px));max-width:none}
+body.jobs-collapsed main{margin-right:62px}
+body.jobs-collapsed #jobs{width:48px;padding:10px 6px}
+body.jobs-collapsed .jobs-head{margin:-10px -6px 0;padding:8px 5px;justify-content:center;letter-spacing:0}
+body.jobs-collapsed .jobs-head span,body.jobs-collapsed #jobs .job,body.jobs-collapsed #jobs>.b{display:none}
+body.jobs-collapsed #jobs .job-mini{display:grid}
+body.jobs-collapsed #drawer{right:48px;width:calc(100vw - 48px)}
+@media(max-width:900px){
+  main{margin-right:0;padding:18px 14px 36vh}
+  #jobs{top:auto;left:0;right:0;bottom:0;width:auto;height:32vh;max-height:300px;padding:12px 10px 10px;border-left:0;border-top:1px solid var(--line)}
+  .jobs-head{margin:-12px -10px 2px;padding:9px 14px}
+  #drawer{right:0;bottom:min(32vh,300px);width:100%}
+  body.jobs-collapsed main{margin-right:0;padding-bottom:60px}
+  body.jobs-collapsed #jobs{width:auto;height:46px;max-height:46px;padding:8px 10px}
+  body.jobs-collapsed .jobs-head{margin:-8px -10px 0;padding:0 4px;border-bottom:0}
+  body.jobs-collapsed #drawer{right:0;width:100%;bottom:46px}
+}
+/* Project tools dialog */
+.tools-trigger{white-space:nowrap}
+.tools-dialog{width:min(1120px,calc(100vw - 32px));height:min(900px,calc(100vh - 40px));max-width:none;max-height:none;margin:auto;padding:0;overflow:hidden;color:var(--text);background:linear-gradient(145deg,#171b24,#10131a);border:1px solid #ffffff22;border-radius:18px;box-shadow:0 32px 100px #000c}
+.tools-dialog[open]{display:flex;flex-direction:column}
+.tools-dialog::backdrop{background:#05070bd9;backdrop-filter:blur(6px)}
+.tools-shell{display:flex;flex:1;flex-direction:column;min-height:0}
+.tools-dialog-head{display:flex;align-items:center;gap:20px;padding:20px 24px;border-bottom:1px solid var(--line);background:linear-gradient(110deg,#1a1e28,#12151d)}
+.tools-dialog-head>div{flex:1;min-width:0}
+.tool-eyebrow{color:var(--accent);font-size:10px;font-weight:700;letter-spacing:.14em}
+.tools-dialog-head h2{margin:3px 0 1px;font:600 22px/1.25 "Sora",sans-serif}
+.tools-dialog-head p{margin:0;color:var(--mute);font-size:13px}
+.tools-close{width:34px;height:34px;border:1px solid var(--line);border-radius:9px;background:var(--panel2);font-size:21px;line-height:1}
+.tools-body{min-height:0;flex:1;overflow:auto;padding:14px 22px 22px}
+.tool-group{padding:10px 0 16px;border-bottom:1px solid var(--line)}
+.tool-group:last-child{border-bottom:0;padding-bottom:0}
+.tool-group-head{display:flex;align-items:baseline;gap:10px;margin:0 0 10px}
+.tool-group-head h3{margin:0;font:600 14px "Sora",sans-serif}
+.tool-group-head span{color:var(--mute);font-size:11px}
+.tools-grid{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:9px}
+.tool-card{display:flex;align-items:flex-start;gap:12px;min-width:0;min-height:94px;padding:12px;text-align:left;text-decoration:none;color:var(--text);font:inherit;background:linear-gradient(145deg,#191e28,#131720);border:1px solid #ffffff12;border-radius:12px;cursor:pointer;transition:transform .15s,border-color .15s,background .15s,box-shadow .15s}
+.tool-card:hover{transform:translateY(-2px);border-color:#ffb45480;background:linear-gradient(145deg,#202532,#151923);box-shadow:0 10px 24px #0005}
+.tool-card:focus-visible{outline:2px solid var(--accent);outline-offset:2px}
+.tool-art{display:grid;place-items:center;width:48px;height:48px;flex:none;border:1px solid #ffffff14;border-radius:13px;background:linear-gradient(140deg,#ffb45426,#ff6a4d12);color:var(--accent);font-size:24px;line-height:1}
+.art-camera,.art-image,.art-reference{background:linear-gradient(140deg,#4fd6e82b,#427ce215);color:#6de0ef}
+.art-rewrite,.art-match{background:linear-gradient(140deg,#8b73ff2b,#4a3ab515);color:#b3a3ff}
+.art-check,.art-approved{background:linear-gradient(140deg,#4ade9a2b,#27895c15);color:#68e4a8}
+.art-split,.art-end{background:linear-gradient(140deg,#ff6b6b2b,#a9313115);color:#ff8585}
+.art-folder,.art-download{background:linear-gradient(140deg,#e8a33d2b,#c6792815);color:#ffc56f}
+.tool-copy{display:block;min-width:0;padding-top:1px}
+.tool-copy strong{display:block;margin-bottom:4px;font:600 12.5px/1.35 "Sora",sans-serif}
+.tool-copy small{display:block;color:var(--mute);font-size:11.5px;line-height:1.42}
+@media(max-width:850px){.tools-grid{grid-template-columns:repeat(2,minmax(0,1fr))}.tools-body{padding:10px 14px 16px}.tools-dialog-head{padding:15px 16px}}
+@media(max-width:560px){.tools-dialog{width:calc(100vw - 16px);height:calc(100vh - 16px);border-radius:13px}.tools-grid{grid-template-columns:1fr}.tool-card{min-height:78px}.tool-art{width:42px;height:42px;font-size:21px}.tool-group-head{align-items:flex-start;flex-direction:column;gap:2px}}
+/* Scene editor dialog */
+#drawerBackdrop{position:fixed;inset:0;z-index:41;display:none;place-items:center;padding:18px;background:#05070bd1;backdrop-filter:blur(5px)}
+#drawerBackdrop.open{display:grid}
+#drawer{top:50%;left:50%;right:auto;bottom:auto;transform:translate(-50%,-50%);width:min(1480px,calc(100vw - 36px));height:min(920px,calc(100vh - 100px));max-width:none;border:1px solid var(--line2);border-radius:16px;z-index:42;box-shadow:0 28px 90px #000b}
+#drawer.open{display:flex}
+body.dialog-open{overflow:hidden}
+@media(max-width:700px){#drawerBackdrop{padding:8px}#drawer{width:calc(100vw - 16px);height:calc(100vh - 16px);border-radius:12px}.dhd{padding:10px 12px;gap:8px}.dtitle{gap:8px}.dnum{width:34px;height:34px}.dtools{gap:3px}.dtools .b{padding:4px 6px;font-size:11px}.dleft,.dright{padding:12px}}
+.project-layout{display:grid;grid-template-columns:164px minmax(0,1fr);gap:20px;align-items:start}
+.project-rail{position:sticky;top:82px;display:flex;flex-direction:column;gap:5px;padding:12px 8px;background:#10131a;border:1px solid var(--line);border-radius:12px}
+.rail-head{padding:3px 10px 8px;color:var(--mute);font-size:10px;font-weight:700;letter-spacing:.12em}
+.project-rail button{border:0;border-left:2px solid transparent;background:transparent;color:var(--mute);text-align:left;padding:9px 10px;border-radius:7px;font:600 13px inherit;cursor:pointer}
+.project-rail button:hover{background:var(--panel2);color:var(--text)}
+.project-rail button.on{color:var(--text);background:#e8a33d15;border-left-color:var(--accent)}
+.rail-foot{margin:12px 8px 3px;padding-top:10px;border-top:1px solid var(--line);font-size:11px;color:var(--mute)}
+.project-layout .cols{min-width:0}
+.project-layout.single .cols{grid-template-columns:minmax(0,1fr)}
+.project-section{display:none}
+.project-section.active{display:block}
+[id^="section-"]{scroll-margin-top:82px}
+.board-filters{display:flex;gap:7px;align-items:center;overflow-x:auto;margin:12px 0 16px;padding:4px 0 8px;border-bottom:1px solid var(--line)}
+.filter-tab{display:inline-flex;align-items:center;gap:8px;white-space:nowrap;border:1px solid transparent;background:transparent;color:var(--mute);border-radius:999px;padding:7px 11px;font:600 12px inherit;cursor:pointer;transition:background .15s,color .15s,border-color .15s}
+.filter-tab span{display:inline-grid;place-items:center;min-width:20px;height:20px;padding:0 5px;border-radius:99px;background:#ffffff0b;color:var(--mute);font-size:10px}
+.filter-tab:hover{background:var(--panel2);color:var(--text)}
+.filter-tab.on{background:#e8a33d18;color:var(--text);border-color:#e8a33d4d}
+.filter-tab.on span{background:#e8a33d25;color:var(--accent)}
+body{background:radial-gradient(ellipse at 92% 0%,#3922142e,transparent 28%),linear-gradient(180deg,#101218 0%,#0c0f14 45%,#0a0c10 100%)}
+header{min-height:80px;padding:12px 20px;background:#11141bea;backdrop-filter:blur(18px);box-shadow:0 8px 30px #0002}
+header .brand h1{font:700 18px/1 "Sora",sans-serif;letter-spacing:-.04em}
+header nav{padding:4px;background:#0c0f14;border:1px solid #ffffff0a;border-radius:12px}
+header nav button{padding:8px 13px;border-radius:8px}
+header nav button.on{background:linear-gradient(135deg,#f4b653,#ef8c45);color:#17100a;box-shadow:0 4px 14px #e8993b2c}
+header .ctl{gap:9px}
+header .ctl select{min-width:112px}
+main{padding:24px 28px}
+.card{background:linear-gradient(145deg,#171a22,#13161d);border-color:#ffffff10;box-shadow:0 8px 26px #00000014}
+.card h2{font:600 16px/1.35 "Sora",sans-serif}
+button.b{transition:transform .14s,border-color .14s,background .14s,box-shadow .14s}
+button.b:hover:not(:disabled){transform:translateY(-1px);border-color:#ffffff32;box-shadow:0 5px 14px #0003}
+button.p{background:linear-gradient(110deg,#f7b64e,#f27752);border-color:transparent;box-shadow:0 5px 18px #ef85452b}
+button:focus-visible,.project-rail button:focus-visible,.filter-tab:focus-visible{outline:2px solid var(--accent);outline-offset:2px}
+input,select,textarea{background:#0d1016;border-color:#ffffff15}
+input:hover,select:hover,textarea:hover{border-color:#ffffff27}
+.project-rail{background:linear-gradient(180deg,#131720,#10131a);border-color:#ffffff12;box-shadow:0 8px 24px #0002}
+.project-rail button.on{background:linear-gradient(90deg,#e8a33d20,transparent);border-left-color:#f3af4e}
+.toolbar2{gap:9px}
+.ttl>b{font:700 24px/1.2 "Sora",sans-serif;letter-spacing:-.04em}
+.grid{gap:14px}
+.scene{box-shadow:0 8px 24px #0002}
+.scene:hover{transform:translateY(-2px);box-shadow:0 14px 30px #0005,0 0 0 1px #ffb45430}
+.scene.open{border-color:#e8a33d;box-shadow:0 0 0 1px #e8a33d55,0 12px 30px #0004}
+#jobs{background:linear-gradient(180deg,#11151df7,#0c0f14f5);box-shadow:-16px 0 36px #0002;backdrop-filter:blur(16px)}
+.jobs-head{background:#11151df7}
+.job{box-shadow:0 5px 18px #0002}
+@media(max-width:900px){header{min-height:0;padding:9px 12px}main{padding:16px 14px}.ttl>b{font-size:20px}}
+@media(max-width:1100px){.project-layout{grid-template-columns:130px minmax(0,1fr);gap:12px}.project-layout .cols{grid-template-columns:1fr}}
+@media(max-width:900px){.project-layout{display:block}.project-rail{position:sticky;top:0;z-index:10;flex-direction:row;overflow:auto;white-space:nowrap;margin-bottom:12px;padding:6px}.rail-head,.rail-foot{display:none}.project-rail button{flex:none;border-left:0;border-bottom:2px solid transparent}.project-rail button.on{border-bottom-color:var(--accent)}}
 @media(prefers-reduced-motion:reduce){*{transition:none!important}}
 .bodies{border-top:1px solid var(--line);margin-top:4px;padding-top:6px}
 .bimgs{display:flex;gap:6px;flex-wrap:wrap;margin:4px 0}
@@ -221,11 +357,11 @@ a.b{display:inline-block;text-decoration:none;color:var(--text);border:1px solid
 </head>
 <body>
 <header>
-  <div class="brand"><svg class="logo" viewBox="0 0 32 32" aria-hidden="true"><defs><linearGradient id="lg" x1="0" y1="0" x2="1" y2="1"><stop offset="0" stop-color="#ffc15e"/><stop offset=".55" stop-color="#ff7a45"/><stop offset="1" stop-color="#ff4d6d"/></linearGradient></defs><rect x="3" y="11" width="26" height="18" rx="3.5" fill="url(#lg)"/><path d="M3 11.5 7.5 3.5 13 5 8.8 12.5ZM14.5 5.4 20 6.9 15.8 12.5 10.3 11ZM21.5 7.3 27 8.8 24 12.5 18.5 11Z" fill="#fff" opacity=".92"/><rect x="8" y="17" width="16" height="2.5" rx="1.2" fill="#2a0d00" opacity=".55"/><rect x="8" y="22" width="10" height="2.5" rx="1.2" fill="#2a0d00" opacity=".35"/></svg><h1>Clap<b>board</b></h1></div>
+  <div class="brand"><svg class="logo" viewBox="0 0 32 32" aria-hidden="true"><defs><linearGradient id="lg" x1="0" y1="0" x2="1" y2="1"><stop offset="0" stop-color="#ffc15e"/><stop offset=".55" stop-color="#ff7a45"/><stop offset="1" stop-color="#ff4d6d"/></linearGradient></defs><rect x="3" y="11" width="26" height="18" rx="3.5" fill="url(#lg)"/><path d="M3 11.5 7.5 3.5 13 5 8.8 12.5ZM14.5 5.4 20 6.9 15.8 12.5 10.3 11ZM21.5 7.3 27 8.8 24 12.5 18.5 11Z" fill="#fff" opacity=".92"/><rect x="8" y="17" width="16" height="2.5" rx="1.2" fill="#2a0d00" opacity=".55"/><rect x="8" y="22" width="10" height="2.5" rx="1.2" fill="#2a0d00" opacity=".35"/></svg><h1>Bard<b>Loom</b></h1></div>
   <nav>
-    <button data-t="story" class="on">Story</button>
-    <button data-t="board">Storyboard</button>
-    <button data-t="score">Music</button>
+    <button data-t="story" class="on">Brief</button>
+    <button data-t="board">Plan &amp; Shoot</button>
+    <button data-t="score">Music &amp; Audio</button>
     <button data-t="setup">Setup</button>
   </nav>
   <div class="sp"></div>
@@ -234,12 +370,13 @@ a.b{display:inline-block;text-decoration:none;color:var(--text);border:1px solid
   <span class="pill" id="pComfy">ComfyUI …</span>
 </header>
 <main id="main"></main>
-<div id="drawer"></div>
+<div id="drawerBackdrop" onclick="if(event.target===this)closeDrawer()" aria-hidden="true"></div>
+<div id="drawer" role="dialog" aria-modal="true" aria-label="Scene editor"></div>
 <div id="jobs"></div>
 <div id="toast"></div>
 
 <script>
-const S={project:null,projects:[],jobs:[],status:{},config:null,tab:'story',open:null,wf:{},seenDone:new Set()};
+const S={project:null,projects:[],jobs:[],status:{},config:null,tab:'story',storySection:'brief',boardFilter:'all',jobsCollapsed:false,open:null,wf:{},seenDone:new Set(),jobEnded:{}};
 const $=(s,r=document)=>r.querySelector(s);
 const esc=s=>String(s??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
 async function api(path,method='GET',body){
@@ -296,10 +433,11 @@ function render(){
 
 /* ---------- STORY ---------- */
 const costText=c=>Object.entries(c||{}).map(([n,o])=>n+'\n'+Object.entries(o).map(([k,v])=>k+': '+v).join('\n')).join('\n\n');
+function scrollProjectSection(section){S.storySection=section;document.querySelectorAll('.project-section').forEach(el=>el.classList.toggle('active',el.dataset.projectSection===section));document.querySelector('.project-layout')?.classList.add('single');document.querySelectorAll('.project-rail button[data-section]').forEach(b=>b.classList.toggle('on',b.dataset.section===section))}
 const costumePlan=guard(async(redo)=>{if(redo&&!confirm('Replace the costume list with a new one from the story? Your edits to the list are lost.'))return;await api(`/api/projects/${P().id}/costume-plan`,'POST',{redo});pollJobs()});
 const setsText=o=>Object.entries(o||{}).map(([k,v])=>k+': '+v).join('\n');
 const stagingPlan=guard(async()=>{await api(`/api/projects/${P().id}/staging-plan`,'POST',{});pollJobs()});
-const directorPass=guard(async(redo)=>{await api(`/api/projects/${P().id}/director-pass`,'POST',{redo:!!redo});toast2('The director is reading the written scenesâ€¦');pollJobs()});
+const directorPass=guard(async(redo)=>{await api(`/api/projects/${P().id}/director-pass`,'POST',{redo:!!redo});toast2('The director is reading the written scenes…');pollJobs()});
 const unlockShot=guard(async(id)=>{S.project=await api(`/api/projects/${P().id}/beats/${id}`,'PATCH',{shot_locked:false});drawFields();renderBoard();toast2('The next director pass may change this shot again.')});
 const ST_SIZES=['','establishing wide','wide','medium','medium close-up','close-up','over-the-shoulder','insert'],ST_ANGLES=['','eye level','low angle','high angle','overhead','dutch'];
 const ST_SIDES=['left','centre','right'],ST_DEPTHS=['foreground','midground','background'],ST_FACING=['left','right','camera','away'];
@@ -307,48 +445,50 @@ const stOpts=(a,v)=>a.map(x=>`<option value="${x}" ${x===v?'selected':''}>${x||'
 function renderStory(){
   const p=P(),clip=p.clip_seconds,est=Math.round(p.duration_sec/clip);
   $('#main').innerHTML=`
-  <div class="cols"><div class="col">
-  <div class="card" data-acc="story"><h2>Your story <small>the writer follows it, splits it into beats and writes the dialogue</small></h2>
+  <div class="project-layout single"><aside class="project-rail"><div class="rail-head">PROJECT</div><button data-section="brief" class="on" onclick="scrollProjectSection('brief')">Brief</button><button data-section="cast" onclick="scrollProjectSection('cast')">Cast</button><button data-section="costumes" onclick="scrollProjectSection('costumes')">Costumes</button><button data-section="sets" onclick="scrollProjectSection('sets')">Sets &amp; staging</button>${p.title?'<button data-section="bible" onclick="scrollProjectSection(\'bible\')">Story bible</button>':''}<div class="rail-foot">Build the film one section at a time.</div></aside><div class="cols"><div class="col">
+  <div class="card project-section active" data-project-section="brief" id="section-brief" data-acc="story"><h2>Brief <small>story, tone, length and dialogue</small></h2>
     <label>Film name</label><input id="f_name" value="${esc(p.name)}">
-    <label>Story (as short or detailed as you like; any dialogue you write is kept)</label><textarea id="f_theme" style="min-height:150px" placeholder="e.g. A US-born daughter returns to her grandmother's village in Mithila and finds the old letters her mother never openedâ€¦">${esc(p.theme)}</textarea>
+    <label>Story (as short or detailed as you like; any dialogue you write is kept)</label><textarea id="f_theme" style="min-height:150px" placeholder="e.g. A US-born daughter returns to her grandmother's village in Mithila and finds the old letters her mother never opened…">${esc(p.theme)}</textarea>
     <div class="row">
       <div><label class="check" style="margin-bottom:6px"><input id="f_auto" type="checkbox" ${p.auto_length?'checked':''}> Let the writer decide the length (best for the story)</label><label id="lenLbl"><span id="timerLbl">Length: <b id="durLbl">${(p.duration_sec/60).toFixed(1)}</b> min → about <b id="estLbl">${est}</b> scenes</span><span id="narrLbl" style="display:none"><b>Narrative mode:</b> the writer decides how many scenes the story needs</span></label>
         <input id="f_dur" type="range" min="60" max="1200" step="30" value="${p.duration_sec}"><div class="hint" id="longWarn"></div></div>
       <div><label>Seconds per video clip</label><select id="f_clip">${[5,6,8,10,12,15].map(v=>`<option ${v==clip?'selected':''}>${v}</option>`).join('')}</select></div>
+      <div><label>Video aspect ratio</label><select id="f_aspect">${[['16:9','Landscape widescreen'],['9:16','Vertical'],['1:1','Square'],['4:3','Classic landscape'],['3:4','Portrait'],['21:9','Ultrawide']].map(([r,l])=>`<option value="${r}" ${(p.aspect_ratio||S.config?.cloud?.aspect||'16:9')===r?'selected':''}>${r} · ${l}</option>`).join('')}</select><div class="hint">Used for new clips; existing clips stay unchanged.</div></div>
       <div><label>Dialogue language</label><input id="f_lang" value="${esc(p.language)}"></div>
     </div>
     <div class="row"><div><label>Visual style <small class="mute">(leave empty and the writer chooses what suits the story)</small></label><textarea id="f_style" style="min-height:56px" placeholder="e.g. warm golden-hour light, natural skin tones, calm static camera">${esc(p.style_pref)}</textarea>${!p.style_pref&&p.style_bible?`<div class="hint"><b>The writer chose:</b> ${esc(p.style_bible)}</div>`:''}</div>
-      <div><label>Extra notes (optional)</label><textarea id="f_notes" style="min-height:56px" placeholder="tone, ending you want, things to avoidâ€¦">${esc(p.notes)}</textarea></div></div>
+      <div><label>Extra notes (optional)</label><textarea id="f_notes" style="min-height:56px" placeholder="tone, ending you want, things to avoid…">${esc(p.notes)}</textarea></div></div>
     <div class="actions"><button class="b p" id="planBtn">✨ Break into beats &amp; write scripts</button>
       <span class="hint">Uses the Writer chosen at the top. Plans the beats first, then writes the scenes a few at a time.</span></div>
   </div>
   </div><div class="col">
   ${refsCard()}
-  <div class="card" data-acc="costumes"><h2>Costumes <small>what each character wears, decided once and copied word for word into every scene</small></h2>
+  <div class="card project-section" data-project-section="costumes" id="section-costumes" data-acc="costumes"><h2>Costumes <small>what each character wears, decided once and copied word for word into every scene</small></h2>
     <textarea id="f_cost" style="min-height:130px" placeholder="Maya&#10;A: orange cotton kurta, beige salwar, loose braid&#10;B: white floral top, pink dupatta, jeans&#10;Raj&#10;A: grey crew-neck t-shirt, loose trousers">${esc(costText(p.costumes))}</textarea>
     <div class="hint">One name per block, then one line per outfit (A, B, C). The writer picks the outfit letter for each scene, and changes it only when the story gives a reason. Edit freely: scenes are updated when you click away.</div>
     <label class="check"><input type="checkbox" id="f_usecost" ${p.use_costumes===false?'':'checked'}> Let the writer plan the costumes when I plan the film. Untick to take the clothes from your photos only (add full-length outfit photos under each person).</label>
     <div class="actions"><button class="b s" onclick="costumePlan(false)">👗 ${Object.keys(p.costumes||{}).length?'Choose outfits for every scene':'Let the writer decide the costumes'}</button>${Object.keys(p.costumes||{}).length?'<button class="b s" onclick="costumePlan(true)">↻ New costume list from the story</button>':''}</div></div>
-  <div class="card" data-acc="sets"><h2>Sets and staging <small>the room never changes, people stay on their side of the frame, shots are varied</small></h2>
+  <div class="card project-section" data-project-section="sets" id="section-sets" data-acc="sets"><h2>Sets and staging <small>the room never changes, people stay on their side of the frame, shots are varied</small></h2>
     <textarea id="f_sets" style="min-height:110px" placeholder="living room: grey sofa against the left wall, window on the right, door at the back, low table in the middle">${esc(setsText(p.sets))}</textarea>
     <div class="hint">One line per place: where the door, window and furniture are, seen from the main camera. The writer decides this once for each place and every scene copies it. Edit freely. Then each scene gets who stands where (left, centre, right), who faces which way, and a shot size and angle that vary, so the shots cut together.</div>
-    <div class="actions"><button class="b s" onclick="stagingPlan()">🎬 ${(p.beats||[]).some(b=>b.shot_size)?'Plan positions and shots again':'Plan positions and shots'}</button><span class="hint">Needs the storyboard first. Afterwards press “Rewrite image promptsâ€.</span></div>
+    <div class="actions"><button class="b s" onclick="stagingPlan()">🎬 ${(p.beats||[]).some(b=>b.shot_size)?'Plan positions and shots again':'Plan positions and shots'}</button><span class="hint">Needs the storyboard first. Afterwards press “Rewrite image prompts”.</span></div>
     <label class="check" style="margin-top:10px"><input type="checkbox" id="f_autodir" ${p.auto_director===false?'':'checked'}> Director pass: after the scenes are written, the writer reads them again and chooses the camera for each shot (size, angle, type, move, length). Shots you set by hand are never changed.</label></div>
-  ${p.title?`<div class="card" data-acc="bible"><h2>Story bible <small>${esc(p.title)}: edit anything, changes are saved</small></h2>
+  ${p.title?`<div class="card project-section" data-project-section="bible" id="section-bible" data-acc="bible"><h2>Story bible <small>${esc(p.title)}: edit anything, changes are saved</small></h2>
     <label>Logline</label><input id="b_log" value="${esc(p.logline)}">
     <label>Style bible (used in every video prompt)</label><textarea id="b_style">${esc(p.style_bible)}</textarea>
     <label>Always avoid (added to every video prompt. Separate with commas)</label><input id="b_avoid" placeholder="e.g. flickering light, extra fingers, a different scooty colour" value="${esc(p.avoid||'')}">
     <div class="actions"><button class="b p" onclick="S.tab='board';render()">Go to storyboard →</button></div></div>`:''}
-  </div></div>`;
-  const save=guard(async()=>{S.project=await api('/api/projects/'+p.id,'PATCH',{name:$('#f_name').value,theme:$('#f_theme').value,duration_sec:+$('#f_dur').value,auto_length:$('#f_auto').checked,clip_seconds:+$('#f_clip').value,language:$('#f_lang').value,style_pref:$('#f_style').value,notes:$('#f_notes').value});loadProjects()});
-  ['f_name','f_theme','f_lang','f_style','f_notes','f_clip','f_auto'].forEach(i=>$('#'+i).onchange=save);
+  </div></div></div></div>`;
+  scrollProjectSection(S.storySection||'brief');
+  const save=guard(async()=>{S.project=await api('/api/projects/'+p.id,'PATCH',{name:$('#f_name').value,theme:$('#f_theme').value,duration_sec:+$('#f_dur').value,auto_length:$('#f_auto').checked,clip_seconds:+$('#f_clip').value,aspect_ratio:$('#f_aspect').value,language:$('#f_lang').value,style_pref:$('#f_style').value,notes:$('#f_notes').value});loadProjects()});
+  ['f_name','f_theme','f_lang','f_style','f_notes','f_clip','f_aspect','f_auto'].forEach(i=>$('#'+i).onchange=save);
   $('#f_sets').onchange=guard(async()=>{S.project=await api(`/api/projects/${p.id}/sets`,'PUT',{text:$('#f_sets').value});toast2('Sets saved.')});
   $('#f_autodir').onchange=guard(async()=>{S.project=await api(`/api/projects/${p.id}`,'PATCH',{auto_director:$('#f_autodir').checked});toast2($('#f_autodir').checked?'The director pass will run after the scenes are written.':'The director pass is off. Run it from Tools when you want it.')});
   $('#f_usecost').onchange=guard(async()=>{S.project=await api(`/api/projects/${p.id}`,'PATCH',{use_costumes:$('#f_usecost').checked});toast2($('#f_usecost').checked?'The writer will plan costumes with the film.':'No costumes will be invented. Clothes come from your photos.')});
   $('#f_cost').onchange=guard(async()=>{S.project=await api(`/api/projects/${p.id}/costumes`,'PUT',{text:$('#f_cost').value});toast2('Costumes saved; scenes updated.')});
-  const longNote=()=>{const n=Math.round(+$('#f_dur').value/+$('#f_clip').value);$('#longWarn').textContent=n>60?`${n} scenes in one go is a lot. The plan can get cut off. Raise “Context sizeâ€ in Setup (32768 or more), or split the film into parts of 5-8 minutes.`:''};
+  const longNote=()=>{const n=Math.round(+$('#f_dur').value/+$('#f_clip').value);$('#longWarn').textContent=n>60?`${n} scenes in one go is a lot. The plan can get cut off. Raise “Context size” in Setup (32768 or more), or split the film into parts of 5-8 minutes.`:''};
   const applyMode=()=>{const on=$('#f_auto').checked;$('#timerLbl').style.display=on?'none':'';$('#narrLbl').style.display=on?'':'none';$('#f_dur').disabled=on;$('#f_dur').style.opacity=on?.35:1;
-    if(on)$('#longWarn').textContent='No scene quota. The writer adds a scene only when the story shifts (a feeling, a change of power or a reveal) and splits any speech longer than about 10 seconds into more scenes. “Seconds per video clipâ€ is only how long each clip renders.';else longNote()};
+    if(on)$('#longWarn').textContent='No scene quota. The writer adds a scene only when the story shifts (a feeling, a change of power or a reveal) and splits any speech longer than about 10 seconds into more scenes. “Seconds per video clip” is only how long each clip renders.';else longNote()};
   $('#f_auto').addEventListener('change',applyMode);
   $('#f_dur').oninput=e=>{const d=+e.target.value;$('#durLbl').textContent=(d/60).toFixed(1);$('#estLbl').textContent=Math.round(d/+$('#f_clip').value);longNote()};
   $('#f_clip').addEventListener('change',()=>{$('#estLbl').textContent=Math.round(+$('#f_dur').value/+$('#f_clip').value);if(!$('#f_auto').checked)longNote()});applyMode();
@@ -357,7 +497,7 @@ function renderStory(){
   $('#planBtn').onclick=guard(async()=>{
     if(!P().refs.length&&!confirm('No headshots added yet, so the writer will not know your characters. Continue anyway?'))return;
     if(p.beats.length&&!confirm('This replaces the current scenes and prompts (generated images stay on disk). Continue?'))return;
-    await save();await api(`/api/projects/${p.id}/plan`,'POST');pollJobs();toast2('Planning started — watch the progress bar at the bottom.');
+    await save();await api(`/api/projects/${p.id}/plan`,'POST');pollJobs();toast2('Planning started — follow progress in the job sidebar.');
   });
   if(p.title){
     $('#b_log').onchange=guard(async()=>{S.project=await api('/api/projects/'+p.id,'PATCH',{logline:$('#b_log').value})});
@@ -389,17 +529,17 @@ function contCard(p){
 }
 const bridgeShot=guard(async(i)=>{const p=P(),x=p.continuity.issues[i],n=contNums(p,x);if(!n.length)return;const at=n.length>1?n[n.length-2]:n[0];
   if(!confirm(`Add a new short shot after scene ${at} to fix this?\n\n${x.problem}\n\nThe writer plans it from the shots before and after, then writes it as a new scene. It starts unapproved, so nothing renders until you read it and tick Approved. You can delete it afterwards.`))return;
-  await api(`/api/projects/${p.id}/continuity/${i}/add-shot`,'POST',{});toast2('The writer is planning the shotâ€¦');pollJobs()});
+  await api(`/api/projects/${p.id}/continuity/${i}/add-shot`,'POST',{});toast2('The writer is planning the shot…');pollJobs()});
 const dismissNote=guard(async(i)=>{S.project=await api(`/api/projects/${P().id}/continuity/${i}/dismiss`,'POST',{});renderBoard()});
-const continuityCheck=guard(async()=>{await api(`/api/projects/${P().id}/continuity`,'POST',{});toast2('The script supervisor is reading the scenesâ€¦');pollJobs()});
-const makeSubs=guard(async()=>{const lang=prompt('Also translate the subtitles into (leave empty for none):','English');if(lang===null)return;await api(`/api/projects/${P().id}/subtitles`,'POST',{language:lang});toast2('Writing subtitlesâ€¦');pollJobs()});
+const continuityCheck=guard(async()=>{await api(`/api/projects/${P().id}/continuity`,'POST',{});toast2('The script supervisor is reading the scenes…');pollJobs()});
+const makeSubs=guard(async()=>{const lang=prompt('Also translate the subtitles into (leave empty for none):','English');if(lang===null)return;await api(`/api/projects/${P().id}/subtitles`,'POST',{language:lang});toast2('Writing subtitles…');pollJobs()});
 function subLinks(p){return p.subtitles?p.subtitles.files.map(f=>`<a href="/film-file/${p.id}/${esc(f.file)}">⬇ ${esc(f.file)}${f.language?` (${esc(f.language)})`:''}</a>`).join(''):''}
 function outfitInfo(r){
   const cs=P().costumes||{},key=Object.keys(cs).find(n=>n.toLowerCase()===r.name.toLowerCase()),list=key?cs[key]:{};
   const letters=(r.bodies||[]).map(b=>String(b.outfit||'').toUpperCase()),warn=[];
   const dup=[...new Set(letters.filter((l,i)=>l&&letters.indexOf(l)!==i))];
   if(dup.length)warn.push(`More than one photo for outfit ${dup.join(', ')}: only the first is used.`);
-  if(letters.includes('')&&letters.length>1)warn.push('A photo marked “any outfitâ€ sits beside lettered photos: it is only used when a scene’s outfit has no photo of its own.');
+  if(letters.includes('')&&letters.length>1)warn.push('A photo marked “any outfit” sits beside lettered photos: it is only used when a scene’s outfit has no photo of its own.');
   letters.filter(l=>l&&key&&!list[l]).forEach(l=>warn.push(`A photo is marked outfit ${l}, but the costume list has no outfit ${l} for ${r.name}.`));
   if(letters.length)Object.keys(list).filter(l=>!letters.includes(l)).forEach(l=>warn.push(`Outfit ${l} (${String(list[l]).slice(0,40)}) has no photo: scenes wearing it use the written costume.`));
   return {list,warn};
@@ -417,26 +557,26 @@ const addBody=guard(async(rid,inp)=>{const f=inp.files[0];if(!f)return;const fd=
 const delBody=guard(async(rid,fn)=>{S.project=await api(`/api/projects/${P().id}/refs/${rid}/body/${fn}`,'DELETE');renderStory()});
 function refsCard(){
   const p=P();
-  return `<div class="card" data-acc="cast"><h2>Headshot &amp; scene references <small>add every character (one photo per age) and place, then click which ones go into each scene</small></h2>
+  return `<div class="card project-section" data-project-section="cast" id="section-cast" data-acc="cast"><h2>Cast &amp; references <small>add characters, ages, voices and places</small></h2>
   <div class="lib">${p.refs.map(r=>`<div class="libitem"><img src="${media('refs',r.file)}"><button class="x" onclick="delRef('${r.id}')">×</button>
     <input data-r="${r.id}" data-k="name" value="${esc(r.name)}">
     <select data-r="${r.id}" data-k="kind">${opts(KINDS,r.kind)}</select>
     ${r.kind==='place'?'':`<div class="row2"><select data-r="${r.id}" data-k="age" title="Age in this photo">${opts(AGEOPTS,r.age)}</select><select data-r="${r.id}" data-k="who" title="Female / male">${opts(WHO,r.who||'')}</select></div>`}
     ${r.kind==='group'?`<input data-r="${r.id}" data-k="members" value="${esc(r.members||'')}" placeholder="names left to right: Ishaan (man), Ria (woman), Kabir (man)" title="Who is in this photo, from left to right">`:''}
     <input data-r="${r.id}" data-k="look" value="${esc(r.look)}" placeholder="short look (optional)">
-    ${r.kind==='person'?bodiesBox(r)+voiceBox(r):''}</div>`).join('')||'<span class="mute">Nothing added yet.</span>'}</div>
-  <div class="row" style="margin-top:12px;align-items:end">
-    <div><label>Name (same spelling as your story)</label><input id="r_name" placeholder="e.g. Maya Malhotra"></div>
-    <div><label>Type</label><select id="r_kind">${opts(KINDS,'person')}</select></div>
+    ${r.kind==='person'?bodiesBox(r)+voiceBox(r):''}</div>`).join('')||'<div class="cast-empty">No cast references yet. Add the first card to keep a character or place consistent.</div>'}
+  <details class="add-ref-card"><summary><span class="add-ref-plus">+</span><b>Add a reference</b><small>Person, group, or place</small></summary><div class="add-ref-form">
+    <label>Name <span class="mute">(use the spelling from your story)</span></label><input id="r_name" placeholder="e.g. Maya Malhotra">
+    <label>Type</label><select id="r_kind">${opts(KINDS,'person')}</select>
+    <div id="r_person_fields"><div class="row2"><div><label>Age in photo</label><select id="r_age">${opts(AGEOPTS,'adult')}</select></div><div><label>Gender</label><select id="r_who">${opts(WHO,'')}</select></div></div></div>
     <div id="r_mwrap" style="display:none"><label>People in the group photo, left to right</label><input id="r_members" placeholder="Ishaan (man), Ria (woman), Kabir (man)"></div>
-    <div><label>Age in photo</label><select id="r_age">${opts(AGEOPTS,'adult')}</select></div>
-    <div><label>Female / male</label><select id="r_who">${opts(WHO,'')}</select></div>
-    <div><label>Image</label><input id="r_file" type="file" accept="image/*"></div>
-    <div style="flex:0"><button class="b" onclick="addRef()">Add</button></div></div>
-  <div class="hint">For a childhood photo, use the same name again and choose age “childâ€. <b>Group photo:</b> one picture with several people. List them left to right; scenes where all of them appear then use only that one picture.</div></div>`;
+    <label>Reference image</label><input id="r_file" type="file" accept="image/*">
+    <div class="hint">For another age, add the same person again and choose the age shown in the photo. For a group photo, list people from left to right.</div>
+    <button class="b p" style="width:100%;margin-top:12px" onclick="addRef()">Add to cast</button>
+  </div></details></div></div>`;
 }
 function wireRefs(){
-  const rk=$('#r_kind');if(rk){const sh=()=>{$('#r_mwrap').style.display=rk.value==='group'?'':'none'};rk.onchange=sh;sh()}
+  const rk=$('#r_kind');if(rk){const sh=()=>{$('#r_mwrap').style.display=rk.value==='group'?'':'none';$('#r_person_fields').style.display=rk.value==='place'?'none':''};rk.onchange=sh;sh()}
   document.querySelectorAll('[data-r]').forEach(el=>el.onchange=guard(async()=>{
     S.project=await api(`/api/projects/${P().id}/refs/${el.dataset.r}`,'PATCH',{[el.dataset.k]:el.value});
     if(el.dataset.k==='kind')renderStory();
@@ -447,6 +587,9 @@ function ageJump(a,b){const g=x=>x==='young adult'?'adult':x;return selRefs(b).s
 function toast2(m){const t=$('#toast');t.style.background='#10261c';t.style.borderColor='#235a43';t.style.color='#cdf5e1';t.textContent=m;t.style.display='block';clearTimeout(toast.t);toast.t=setTimeout(()=>{t.style.display='none';t.style=''},4000)}
 const addRef=guard(async()=>{const fd=new FormData();for(const k of ['name','kind','age','who','members'])fd.append(k,$('#r_'+k).value);const f=$('#r_file').files[0];if(f)fd.append('file',f);S.project=await api(`/api/projects/${P().id}/refs`,'POST',fd);renderStory()});
 const delRef=guard(async id=>{if(!confirm('Remove this reference?'))return;S.project=await api(`/api/projects/${P().id}/refs/${id}`,'DELETE');renderStory()});
+
+function openToolsDialog(){const d=$('#toolsDialog');if(d&&!d.open)d.showModal()}
+function closeToolsDialog(){const d=$('#toolsDialog');if(d&&d.open)d.close()}
 
 /* ---------- STORYBOARD ---------- */
 function beatJobs(bid){return S.jobs.filter(j=>j.bid===bid&&(j.status==='queued'||j.status==='running'))}
@@ -463,38 +606,52 @@ async function showCloudLine(){
   try{const e=await api('/api/projects/'+S.project.id+'/cloud-estimate');
     if(!e.on){el.textContent='';return}
     const cap=e.cap>0?` · cap $${e.cap.toFixed(2)}, spent $${e.spent.toFixed(2)}`:` · spent $${e.spent.toFixed(2)}`;
-    el.textContent=`â˜ ${e.label}: ${e.scenes_left} scene${e.scenes_left===1?'':'s'} left — about $${e.left_draft.toFixed(2)} as drafts (${e.draft_res}), $${e.left_final.toFixed(2)} final (${e.final_res})`+(e.drafts?` · $${e.finals.toFixed(2)} to finish ${e.drafts} draft${e.drafts>1?'s':''}`:'')+cap;
+    el.textContent=`☁ ${e.label}: ${e.scenes_left} scene${e.scenes_left===1?'':'s'} left — about $${e.left_draft.toFixed(2)} as drafts (${e.draft_res}), $${e.left_final.toFixed(2)} final (${e.final_res})`+(e.drafts?` · $${e.finals.toFixed(2)} to finish ${e.drafts} draft${e.drafts>1?'s':''}`:'')+cap;
   }catch(_){el.textContent=''}}
 function renderBoard(){
   renderBoardInner();showCloudLine()}
 function renderBoardInner(){
   const p=P();
-  if(!p.beats.length){$('#main').innerHTML=`<div class="card"><h2>No storyboard yet</h2><p class="mute">Write your story on the Story tab and press “Break into beatsâ€.</p></div>`;return}
+  if(!p.beats.length){$('#main').innerHTML=`<div class="card"><h2>No storyboard yet</h2><p class="mute">Write your story on the Story tab and press “Break into beats”.</p></div>`;return}
   const secs=p.beats.reduce((t,b)=>t+beatSecs(b),0),unwritten=p.beats.filter(b=>!b.action&&!b.prompt_override&&!b.legacy_prompt).length;
   const mv=p.beats.filter(b=>b.shot_size).length;
+  const boardViews=[['all','All',p.beats.length],['script','Needs script',unwritten],['ready','Ready to render',p.beats.filter(b=>(b.action||b.prompt_override||b.legacy_prompt)&&!b.videos.length).length],['rendered','Rendered',p.beats.filter(b=>b.videos.length).length],['approved','Approved',p.beats.filter(b=>b.approved).length]];
+  const visible=p.beats.map((b,i)=>({b,i})).filter(({b})=>S.boardFilter==='all'||(S.boardFilter==='script'&&!b.action&&!b.prompt_override&&!b.legacy_prompt)||(S.boardFilter==='ready'&&(b.action||b.prompt_override||b.legacy_prompt)&&!b.videos.length)||(S.boardFilter==='rendered'&&b.videos.length)||(S.boardFilter==='approved'&&b.approved));
   $('#main').innerHTML=`<div class="toolbar2">
     <div class="ttl"><b>${esc(p.title||p.name)}</b><span class="mute">${p.beats.length} scenes · about ${Math.floor(secs/60)}m ${secs%60}s · ${p.beats.filter(b=>b.approved).length} approved · ${p.beats.filter(b=>b.still_ok).length} stills approved · ${p.beats.filter(b=>b.videos.length).length} with video</span></div><div class="sp"></div>
     <span id="cloudline" class="hint"></span>
     <button class="b" onclick="addScene()">+ Scene</button>
-    <details class="menu"><summary class="b">Tools ▾</summary><div class="pop">
-      <button onclick="stagingPlan()">🎬 Plan positions and shots${mv?' again':''}</button>
-      <button title="A second look: the writer reads each written scene and its neighbours and picks size, angle, type, camera move and length. Shots you set by hand are left alone." onclick="directorPass(true)">ðŸŽ¥ Director pass: choose the camera for each scene</button>
-      <button title="Rewrites only the image prompts, in the style of the image model chosen in Setup." onclick="rewriteImages()">↻ Rewrite image prompts for ${imgModelName()}</button>
-      <button onclick="splitSpeech()">✂ Split long dialogue into more scenes</button>
-      <button title="A script supervisor read: finds clothes, props, light, time and screen-side jumps between shots, with a fix for each." onclick="continuityCheck()">🔎 Check continuity</button>
-      ${unwritten?`<button onclick="writeMissing()">âœ Write missing scripts (${unwritten})</button>`:''}
-      <hr><button onclick="nextStill()">▶ Make the next still (one at a time, you approve each)</button>
-      <button onclick="imagesAll()">🖼 Make stills for scenes without one</button>
-      <button onclick="refsOnly()">All scenes: start from references only</button>
-      <button title="Every scene starts fresh and sharp from the references. The previous clip's last frame is only a guide for place, positions and clothes." onclick="matchAll()">All scenes: Match start (fresh, last frame as guide)</button>
-      <button title="When a scene has an approved still, its clip opens on that still instead of the previous clip's last frame. Sharper, and the stills already follow each other." onclick="toggleStillStart()">${p.start_from_stills?'✓':'○'} Start every clip from its approved still (${p.beats.filter(b=>startsFromStill({start_from_stills:true},b)).length} ready)</button>
-      <button title="Each clip ends on the next scene's approved still, so the clips meet at a known picture (needs the next still approved). With fal.ai the still goes in as a reference; in ComfyUI it is also pinned as the last frame." onclick="togglePinNext()">${p.pin_next_still?'✓':'○'} End every clip on the next scene's approved still</button>
-      <button title="Dip to black between clips, and a music file laid under the whole film (lowered, ducked under speech, faded out)." onclick="cutOptions()">ðŸŽž Join options: fades and music${(p.cut&&(p.cut.fade||p.cut.music))?' ✓':''}</button>
-      <hr><button onclick="exportAll()">Save storyboard files to a folder</button>
-      <button title="Writes an .srt timed from your clips, optionally translated, and adds it to the joined film." onclick="makeSubs()">💬 Make subtitles (.srt)</button>
-      ${subLinks(p)}
-      ${p.editor_export?`<a href="/editor-export/${p.id}">⬇ Download the last editor export (${esc(p.editor_export.created)})</a>`:''}
-    </div></details>
+    <button class="b tools-trigger" onclick="openToolsDialog()">Tools <span aria-hidden="true">&#9662;</span></button>
+    <dialog id="toolsDialog" class="tools-dialog" aria-labelledby="toolsTitle" onclick="if(event.target===this)closeToolsDialog()">
+      <div class="tools-shell">
+        <div class="tools-dialog-head"><div><div class="tool-eyebrow">PROJECT WORKSPACE</div><h2 id="toolsTitle">Tools</h2><p>Choose an action. Your storyboard stays open behind this dialog.</p></div><button class="x tools-close" aria-label="Close tools" onclick="closeToolsDialog()">&times;</button></div>
+        <div class="tools-body">
+          <section class="tool-group"><div class="tool-group-head"><h3>Plan &amp; shape</h3><span>Build and refine the scenes</span></div><div class="tools-grid">
+            <button class="tool-card" onclick="closeToolsDialog();stagingPlan()"><span class="tool-art art-plan">&#127916;</span><span class="tool-copy"><strong>Plan positions and shots</strong><small>Set character blocking, framing, and camera moves across the storyboard.</small></span></button>
+            <button class="tool-card" onclick="closeToolsDialog();directorPass(true)"><span class="tool-art art-camera">&#127909;</span><span class="tool-copy"><strong>Director pass</strong><small>Have the writer choose shot size, angle, movement, and clip length.</small></span></button>
+            <button class="tool-card" onclick="closeToolsDialog();rewriteImages()"><span class="tool-art art-rewrite">&#8635;</span><span class="tool-copy"><strong>Rewrite image prompts</strong><small>Refresh prompts for the ${imgModelName()} image model.</small></span></button>
+            <button class="tool-card" onclick="closeToolsDialog();splitSpeech()"><span class="tool-art art-split">&#9986;</span><span class="tool-copy"><strong>Split long dialogue</strong><small>Break long speeches into scenes that fit the clip timing.</small></span></button>
+            <button class="tool-card" onclick="closeToolsDialog();continuityCheck()"><span class="tool-art art-check">&#128269;</span><span class="tool-copy"><strong>Check continuity</strong><small>Look for changes in props, wardrobe, lighting, and screen direction.</small></span></button>
+            ${unwritten?`<button class="tool-card" onclick="closeToolsDialog();writeMissing()"><span class="tool-art art-write">&#9997;</span><span class="tool-copy"><strong>Write missing scripts</strong><small>Write the ${unwritten} scene${unwritten===1?'':'s'} that still need a script.</small></span></button>`:''}
+          </div></section>
+          <section class="tool-group"><div class="tool-group-head"><h3>Stills &amp; continuity</h3><span>Keep scene images connected</span></div><div class="tools-grid">
+            <button class="tool-card" onclick="closeToolsDialog();nextStill()"><span class="tool-art art-next">&#9654;</span><span class="tool-copy"><strong>Make the next still</strong><small>Create one image at a time so you can review and approve each.</small></span></button>
+            <button class="tool-card" onclick="closeToolsDialog();imagesAll()"><span class="tool-art art-image">&#128444;</span><span class="tool-copy"><strong>Make missing stills</strong><small>Queue an image for every scene that does not have one yet.</small></span></button>
+            <button class="tool-card" onclick="closeToolsDialog();refsOnly()"><span class="tool-art art-reference">&#128247;</span><span class="tool-copy"><strong>Start from references</strong><small>Make every scene begin fresh from its cast and location references.</small></span></button>
+            <button class="tool-card" onclick="closeToolsDialog();matchAll()"><span class="tool-art art-match">&#128279;</span><span class="tool-copy"><strong>Match the previous scene</strong><small>Start fresh, using the previous last frame as a visual guide.</small></span></button>
+            <button class="tool-card" onclick="closeToolsDialog();toggleStillStart()"><span class="tool-art art-approved">&#9989;</span><span class="tool-copy"><strong>${p.start_from_stills?'Stop starting from approved stills':'Start clips from approved stills'}</strong><small>${p.start_from_stills?"Turn off the project setting.":"Use each approved still as its scene's opening frame."} ${p.beats.filter(b=>startsFromStill({start_from_stills:true},b)).length} ready.</small></span></button>
+            <button class="tool-card" onclick="closeToolsDialog();togglePinNext()"><span class="tool-art art-end">&#127937;</span><span class="tool-copy"><strong>${p.pin_next_still?"Stop ending on the next still":"End on the next scene's still"}</strong><small>Connect clips to the next scene's approved opening image.</small></span></button>
+          </div></section>
+          <section class="tool-group"><div class="tool-group-head"><h3>Film &amp; delivery</h3><span>Finish, save, and share</span></div><div class="tools-grid">
+            <button class="tool-card" onclick="closeToolsDialog();cutOptions()"><span class="tool-art art-film">&#127916;</span><span class="tool-copy"><strong>Join options</strong><small>Set transitions and add or adjust music under the film.</small></span></button>
+            <button class="tool-card" onclick="closeToolsDialog();exportAll()"><span class="tool-art art-folder">&#128193;</span><span class="tool-copy"><strong>Save storyboard files</strong><small>Export the storyboard and project files to a folder.</small></span></button>
+            <button class="tool-card" onclick="closeToolsDialog();makeSubs()"><span class="tool-art art-subtitles">&#128172;</span><span class="tool-copy"><strong>Make subtitles</strong><small>Create timed .srt captions, with optional translation.</small></span></button>
+            ${p.subtitles&&p.subtitles.files?p.subtitles.files.map(f=>`<a class="tool-card tool-link-card" href="/film-file/${p.id}/${esc(f.file)}" onclick="closeToolsDialog()"><span class="tool-art art-download">&#11015;</span><span class="tool-copy"><strong>Download subtitles</strong><small>${esc(f.file)}${f.language?` (${esc(f.language)})`:''}</small></span></a>`).join(''):''}
+            ${p.editor_export?`<a class="tool-card tool-link-card" href="/editor-export/${p.id}" onclick="closeToolsDialog()"><span class="tool-art art-download">&#11015;</span><span class="tool-copy"><strong>Download editor export</strong><small>Last built ${esc(p.editor_export.created)}</small></span></a>`:''}
+          </div></section>
+        </div>
+      </div>
+    </dialog>
     <button class="b" onclick="approveAll()">✓ Approve all</button>
     <button class="b" onclick="editorExport()">⬇ Export for editor</button>
     <button class="b" onclick="joinFilm()">Join film</button>
@@ -502,15 +659,17 @@ function renderBoardInner(){
     <button class="b" title="Small, quick clips to check the story, timing and staging. Cheap to throw away." onclick="renderRemaining(true)">⚡ Draft remaining</button>
     ${draftsOn(p)?`<button class="b" title="Re-renders every scene whose chosen clip is a draft at full size, in order, with the same seed." onclick="renderFinals()">✨ Make ${draftsOn(p)} draft${draftsOn(p)>1?'s':''} final</button>`:''}
     <button class="b p" onclick="renderRemaining(false)">🎬 Render remaining (final)</button></div>
+  <div class="board-filters" role="tablist" aria-label="Filter scenes">${boardViews.map(([key,label,count])=>`<button class="filter-tab ${S.boardFilter===key?'on':''}" role="tab" aria-selected="${S.boardFilter===key}" onclick="setBoardFilter('${key}')">${label}<span>${count}</span></button>`).join('')}</div>
   ${p.film?`<div class="card" data-acc="film"><h2>Finished film <small>${p.film.clips} clips · ${esc(p.film.created)}</small></h2><video controls style="width:100%;max-height:60vh;background:#000" src="/film/${p.id}?t=${encodeURIComponent(p.film.created)}"></video><div class="actions"><a class="b" style="color:var(--accent)" href="/film/${p.id}" download="${esc(p.id)}.mp4">Download film.mp4</a>${subLinks(p).replace(/<a /g,'<a class="b" style="color:var(--accent)" ')}</div></div>`:''}
   ${contCard(p)}
-  <div class="grid">${p.beats.map((b,i)=>{
+  <div class="grid">${visible.map(({b,i})=>{
     const bj=beatJobs(b.id);
     const thumb=b.selected_video?`<video src="${media('videos',b.selected_video)}#t=0.1" muted preload="metadata" style="width:100%;height:100%;object-fit:cover"></video>`:b.selected_image?`<img src="${media('images',b.selected_image)}" loading="lazy">`:(b.action||b.legacy_prompt?'not rendered yet':'no script yet');
     return `<div class="scene ${S.open===b.id?'open':''}" onclick="openBeat('${b.id}')"><div class="thumb">${thumb}
-      <span class="num">${i+1}${b.link==='continue'&&i&&!startsFromStill(p,b)?' ↳':b.link==='match'&&i?' ≈':''}${startsFromStill(p,b)?' 🖼':''}</span><div class="badges">${bj.length?`<span class="badge run">â³ ${esc(bj[0].kind)}</span>`:''}${isStale(i)?'<span class="badge w">previous changed</span>':''}${b.approved?'<span class="badge ok">✓ approved</span>':''}${b.still_ok?'<span class="badge ok">still ✓</span>':''}${b.videos.length?`<span class="badge v">🎬 ${b.videos.length}</span>`:''}${selRec(b)&&selRec(b).draft?'<span class="badge w" title="The chosen clip is a small draft">⚡ draft</span>':''}${b.risk&&b.risk.score>=3&&!b.videos.length?`<span class="badge w" title="${esc(b.risk.why.join('; '))}">⚠ risky</span>`:''}</div></div>
+      <span class="num">${i+1}${b.link==='continue'&&i&&!startsFromStill(p,b)?' ↳':b.link==='match'&&i?' ≈':''}${startsFromStill(p,b)?' 🖼':''}</span><div class="badges">${bj.length?`<span class="badge run">⏳ ${esc(bj[0].kind)}</span>`:''}${isStale(i)?'<span class="badge w">previous changed</span>':''}${b.approved?'<span class="badge ok">✓ approved</span>':''}${b.still_ok?'<span class="badge ok">still ✓</span>':''}${b.videos.length?`<span class="badge v">🎬 ${b.videos.length}</span>`:''}${selRec(b)&&selRec(b).draft?'<span class="badge w" title="The chosen clip is a small draft">⚡ draft</span>':''}${b.risk&&b.risk.score>=3&&!b.videos.length?`<span class="badge w" title="${esc(b.risk.why.join('; '))}">⚠ risky</span>`:''}</div></div>
       <div class="t"><b>${esc(b.title)}</b><div class="tags">${tagChips(b)}</div><span>${esc(b.dialogue||b.summary)}</span></div></div>`}).join('')}</div>`;
 }
+function setBoardFilter(filter){S.boardFilter=filter;renderBoard()}
 const rewriteImages=guard(async()=>{if(!confirm('Rewrite the image prompt of every scene for the image model chosen in Setup? Dialogue, video prompts and the camera stay as they are.'))return;await api(`/api/projects/${P().id}/rewrite-images`,'POST');pollJobs()});
 const splitSpeech=guard(async()=>{if(!confirm('Split every scene whose dialogue is too long for one clip into several scenes? New scenes are added after it. Pictures of the first part are kept.'))return;await api(`/api/projects/${P().id}/split-speech`,'POST');pollJobs()});
 const writeMissing=guard(async()=>{await api(`/api/projects/${P().id}/write-missing`,'POST');pollJobs()});
@@ -540,8 +699,9 @@ const toggleStillStart=guard(async()=>{const on=!P().start_from_stills;S.project
 const exportAll=guard(async()=>{const r=await api(`/api/projects/${P().id}/export`,'POST');await api(`/api/projects/${P().id}/open-folder`,'POST',{export:true});toast2(`Exported ${r.videos} clips + storyboard to ${r.path}`)});
 
 /* ---------- SCENE DRAWER ---------- */
-function openBeat(id){S.open=id;$('#drawer').classList.add('open');drawFields();drawMedia();document.querySelectorAll('.scene').forEach(el=>el.classList.toggle('open',el.getAttribute('onclick')===`openBeat('${id}')`))}
-function closeDrawer(){S.open=null;$('#drawer').classList.remove('open');document.querySelectorAll('.scene.open').forEach(el=>el.classList.remove('open'))}
+function openBeat(id){S.returnFocus=document.activeElement;S.open=id;$('#drawer').classList.add('open');$('#drawerBackdrop').classList.add('open');document.body.classList.add('dialog-open');drawFields();drawMedia();document.querySelectorAll('.scene').forEach(el=>el.classList.toggle('open',el.getAttribute('onclick')===`openBeat('${id}')`));$('#drawer .dtools .x')?.focus()}
+function closeDrawer(){const restore=S.returnFocus;S.returnFocus=null;S.open=null;$('#drawer').classList.remove('open');$('#drawerBackdrop').classList.remove('open');document.body.classList.remove('dialog-open');document.querySelectorAll('.scene.open').forEach(el=>el.classList.remove('open'));if(restore?.isConnected)restore.focus()}
+document.addEventListener('keydown',e=>{if(!S.open)return;if(e.key==='Escape'){e.preventDefault();closeDrawer();return}if(e.key!=='Tab')return;const d=$('#drawer');const items=[...d.querySelectorAll('button:not(:disabled),a[href],input:not(:disabled),select:not(:disabled),textarea:not(:disabled),[tabindex]:not([tabindex="-1"])')].filter(x=>x.getClientRects().length);if(!items.length)return;const first=items[0],last=items[items.length-1];if(e.shiftKey&&document.activeElement===first){e.preventDefault();last.focus()}else if(!e.shiftKey&&document.activeElement===last){e.preventDefault();first.focus()}});
 const imgModelName=()=>({ph3:'P-H3',ideogram:'Ideogram'}[S.config&&S.config.film&&S.config.film.image_model]||'Qwen');
 const loadStill=guard(async()=>{const id=S.open;if(!id||!$('#sPrompt'))return;const r=await api(`/api/projects/${P().id}/beats/${id}/still-prompt`);if(S.open===id&&$('#sPrompt')){$('#sPrompt').textContent=r.prompt||r.problem||'';$('#sPics').innerHTML=(r.pictures?r.pictures.map((n,k)=>`Picture ${k+1}: <b>${esc(n)}</b>`).join(' · ')||'No pictures: text only.':'')+(r.warnings||[]).map(w=>`<div class="warn">${esc(w)}</div>`).join('')}});
 const curBeat=()=>P()&&P().beats.find(b=>b.id===S.open);
@@ -551,22 +711,22 @@ function drawFields(){
   const keepL=($('#drawer .dright')||{}).scrollTop||0,dst=store.get('ld_dacc');
   const op=(k,d)=>(k in dst?dst[k]:d)?'open':'';
   $('#drawer').innerHTML=`<div class="dhd"><div class="dtitle"><span class="dnum">${i+1}</span><div style="min-width:0"><h2>${esc(b.title)}</h2><div class="tags" style="margin:2px 0 0">${tagChips(b)||'<span class="hint">no shot planned yet</span>'}</div></div></div>
-    <div class="dtools"><button class="b s" title="Move earlier" onclick="moveBeat('up')">â†‘</button><button class="b s" title="Move later" onclick="moveBeat('down')">â†“</button>
+    <div class="dtools"><button class="b s" title="Move earlier" onclick="moveBeat('up')">↑</button><button class="b s" title="Move later" onclick="moveBeat('down')">↓</button>
     <button class="b s" title="Write this scene's script again from its summary" onclick="rewritePrompts()">↻ Rewrite</button>
     <button class="b s" title="A new shot right after this one, same place, people and positions" onclick="addShot()">+ Shot after</button>
-    <button class="b s" onclick="delBeat()">Delete</button><button class="x" onclick="closeDrawer()" title="Close">âœ•</button></div></div>
+    <button class="b s" onclick="delBeat()">Delete</button><button class="x" onclick="closeDrawer()" title="Close">✕</button></div></div>
   <div class="dgrid">
    <div class="dleft"><div id="dMedia"></div>
     <label>Characters &amp; places in this clip. Click to select</label><div class="chips" id="dRefs"></div>
     <div id="dWarn"></div>
-    ${!b.action&&b.legacy_prompt?'<div class="warn">This scene still uses the video prompt from your earlier version. Editing the dialogue box will not change it until you press “Rewrite this sceneâ€.</div>':''}
+    ${!b.action&&b.legacy_prompt?'<div class="warn">This scene still uses the video prompt from your earlier version. Editing the dialogue box will not change it until you press “Rewrite this scene”.</div>':''}
     ${b.review_note?`<div class="warn">Checker note: ${esc(b.review_note)}</div>`:''}
    </div>
    <div class="dright">
     <details class="dacc" data-dk="script" ${op('script',true)}><summary>Script <span class="sum">${esc((b.dialogue||b.summary||'').slice(0,60))}</span></summary><div class="dbody">
       <label>Dialogue. One line each: Name (acting note): words</label><textarea data-f="dialogue" style="min-height:96px;font-size:15px">${esc(b.dialogue)}</textarea>
       <label class="check"><input type="checkbox" data-f="approved" ${b.approved?'checked':''}> Approved: ready to render</label>
-      <label class="check" title="The scenes people will remember. They count as risky, so they get tested first."><input type="checkbox" data-f="key_scene" ${b.key_scene?'checked':''}> â˜… Key scene (test it early)</label>
+      <label class="check" title="The scenes people will remember. They count as risky, so they get tested first."><input type="checkbox" data-f="key_scene" ${b.key_scene?'checked':''}> ★ Key scene (test it early)</label>
       ${b.risk&&b.risk.score>=2?`<div class="hint">⚠ ${b.risk.score>=3?'Risky':'A little risky'}: ${esc(b.risk.why.join('; '))}. Draft it first.</div>`:''}
       <label>Title</label><input data-f="title" value="${esc(b.title)}">
       <label>What happens</label><textarea data-f="summary">${esc(b.summary)}</textarea>${/high_level_description|compositional_deconstruction|bbox/i.test(b.summary||'')?'<div class="warn">This looks like an image prompt, not a description of what happens. It is left out of the video prompt. Replace it with two or three plain sentences.</div>':''}
@@ -586,17 +746,17 @@ function drawFields(){
     ${Object.keys(P().costumes||{}).length?`<label>Outfits in this scene</label><div class="row">${Object.entries(P().costumes).filter(([n])=>(b.characters||[]).some(c=>c.replace(/\(.*?\)/g,'').trim().toLowerCase()===n.toLowerCase())).map(([n,o])=>`<div><label>${esc(n)}</label><select data-outfit="${esc(n)}"><option value="">(none)</option>${Object.entries(o).map(([k,v])=>`<option value="${esc(k)}" title="${esc(v)}" ${((b.outfits||{})[n]===k)?'selected':''}>${esc(k)}: ${esc(v.slice(0,38))}</option>`).join('')}</select></div>`).join('')}</div>`:''}
       <label>Wardrobe</label><input data-f="wardrobe" value="${esc(b.wardrobe)}">
       <details><summary>Scene card</summary>${CARD.map(([k,l])=>`<label>${l}</label><input data-card="${k}" value="${esc(card[k])}">`).join('')}
-        <div class="hint">After editing the card, press “Rewrite this sceneâ€.</div></details></div></details>
+        <div class="hint">After editing the card, press “Rewrite this scene”.</div></details></div></details>
     <details class="dacc" data-dk="prompts" ${op('prompts',false)}><summary>Prompts <span class="sum">what the video and image models receive</span></summary><div class="dbody">
-     <details id="dPromptBox"><summary>MiniMax prompt that will be sent</summary><pre class="prompt" id="dPrompt">â€¦</pre>
+     <details id="dPromptBox"><summary>MiniMax prompt that will be sent</summary><pre class="prompt" id="dPrompt">…</pre>
       <label>Your own prompt instead (leave empty to use the one above)</label><textarea data-f="prompt_override" style="min-height:70px">${esc(b.prompt_override)}</textarea></details>
     <details open><summary>Still image / LTX</summary>
       <label>Image prompt <button class="b s" onclick="copyP('image_prompt')">copy</button></label><textarea data-f="image_prompt" style="min-height:100px">${esc(b.image_prompt)}</textarea>
-      <details id="sBox" ontoggle="if(this.open)loadStill()"><summary>Exactly what the still image model receives (${imgModelName()})</summary><div id="sPics" class="hint"></div><pre class="prompt" id="sPrompt" style="white-space:pre-wrap">â€¦</pre><button class="b s" onclick="loadStill()">↻ Refresh</button></details>
+      <details id="sBox" ontoggle="if(this.open)loadStill()"><summary>Exactly what the still image model receives (${imgModelName()})</summary><div id="sPics" class="hint"></div><pre class="prompt" id="sPrompt" style="white-space:pre-wrap">…</pre><button class="b s" onclick="loadStill()">↻ Refresh</button></details>
       <label>LTX video prompt</label><textarea data-f="video_prompt">${esc(b.video_prompt)}</textarea>
       <label class="check"><input type="checkbox" data-f="still_follow" ${i&&b.still_follow!==false?'checked':''} ${i?'':'disabled'}> Still follows the previous scene’s still (untick when the place or time changes)</label>
       <label class="check"><input type="checkbox" data-f="use_still" ${b.use_still?'checked':''}> For a new shot, open the MiniMax clip on the selected still</label>
-      <div class="actions"><button class="b s" onclick="genImg(1)">Generate still</button><button class="b s" onclick="genImg(4)">×4 takes</button><button class="b s" onclick="$('#upImg').click()">â¬† Upload my own start image</button><input type="file" id="upImg" accept="image/png,image/jpeg,image/webp" style="display:none" onchange="uploadImg(this)"><button class="b s" onclick="stillsFrom()">Redo stills from this scene onward</button><button class="b s" onclick="genVid('ltx')">LTX video from still</button></div>
+      <div class="actions"><button class="b s" onclick="genImg(1)">Generate still</button><button class="b s" onclick="genImg(4)">×4 takes</button><button class="b s" onclick="$('#upImg').click()">⬆ Upload my own start image</button><input type="file" id="upImg" accept="image/png,image/jpeg,image/webp" style="display:none" onchange="uploadImg(this)"><button class="b s" onclick="stillsFrom()">Redo stills from this scene onward</button><button class="b s" onclick="genVid('ltx')">LTX video from still</button></div>
 </details></div></details>
    </div></div>`;
   document.querySelectorAll('#drawer .dacc').forEach(d=>d.addEventListener('toggle',()=>{if(d._on)store.set('ld_dacc',d.dataset.dk,d.open)}));
@@ -646,29 +806,29 @@ function drawMedia(){
     ${prev?`<div class="hint">Starts from the last frame of scene ${i}${prev.selected_video?'':' — render that first'}.</div>`:''}
     ${guide?`<div class="hint">Starts fresh from the references. The last frame of scene ${i} is added as a guide for place, positions and clothes${guide.selected_video?'':' — render that scene first'}.</div>`:''}
     ${startsFromStill(P(),b)?'<div class="hint">🖼 Starts from this scene’s approved still (the project switch is on).</div>':''}
-    <div class="stillbar"><b>Still</b><button class="b s" onclick="genImg(1)">Make still</button><button class="b s" onclick="genImg(4)">×4 takes</button><button class="b s" onclick="$('#upImg').click()">â¬† My own image</button>
+    <div class="stillbar"><b>Still</b><button class="b s" onclick="genImg(1)">Make still</button><button class="b s" onclick="genImg(4)">×4 takes</button><button class="b s" onclick="$('#upImg').click()">⬆ My own image</button>
       ${b.selected_image?`<button class="b s ${b.still_ok?'':'p'}" onclick="approveStill()">${b.still_ok?'✓ Still approved (click to undo)':'✓ Approve this still'}</button>`:''}</div>
     <div class="actions"><button class="b" title="Small and quick. Use it to check the shot before spending a full render." onclick="genVid('minimax',{draft:true})">⚡ Draft clip</button>
       <button class="b p" onclick="genVid('minimax')">🎬 Final clip (MiniMax)</button>
       ${selRec(b)&&selRec(b).draft&&selRec(b).backend==='minimax'?`<button class="b" title="Renders this exact shot again at full size with the same seed." onclick="genVid('minimax',{make_final:true})">✨ Make this draft final</button>`:''}</div>
     ${selRec(b)&&selRec(b).backend==='minimax'?`<div class="fixbar"><b>What went wrong?</b>
-      <select id="fixSel"><option value="">Chooseâ€¦</option>${Object.entries(FIXLABEL).map(([k,l])=>`<option value="${k}">${l}</option>`).join('')}</select>
+      <select id="fixSel"><option value="">Choose…</option>${Object.entries(FIXLABEL).map(([k,l])=>`<option value="${k}">${l}</option>`).join('')}</select>
       <button class="b s" title="Adds the matching correction to this scene's prompt only (nothing else changes) and renders it again." onclick="fixClip()">Fix and render again</button>
-      <button class="b s" title="Makes the selected clip about twice as large with a smooth resize and a light sharpen. It is not an AI upscaler." onclick="enhanceClip()">â¤¢ Upscale ×2</button>
+      <button class="b s" title="Makes the selected clip about twice as large with a smooth resize and a light sharpen. It is not an AI upscaler." onclick="enhanceClip()">⤢ Upscale ×2</button>
       ${(b.fixes||[]).length?`<div class="hint">Corrections now in this scene's prompt: ${b.fixes.map(k=>FIXLABEL[k]||k).join(', ')} · <a href="#" onclick="clearFixes();return false">remove them</a></div>`:''}
       ${selRec(b).short?`<div class="warn">This clip came out shorter than planned (${selRec(b).real_seconds} s of ${selRec(b).seconds} s). Render it again.</div>`:''}</div>`:''}
-    ${busy.map(j=>`<div class="hint">â³ ${esc(j.label)}: ${esc(j.message)}</div>`).join('')}`;
+    ${busy.map(j=>`<div class="hint">⏳ ${esc(j.label)}: ${esc(j.message)}</div>`).join('')}`;
 }
 const FIXLABEL={face:'Face drifted',outfit:'Wrong outfit',positions:'Positions flipped',speech:'Extra speech'};
 const fixClip=guard(async()=>{const k=$('#fixSel').value;if(!k){toast2('Choose what went wrong first.');return}
   await api(`/api/projects/${P().id}/beats/${S.open}/fix`,'POST',{problem:k});S.project=await api('/api/projects/'+P().id);toast2('Rendering this scene again with that correction.');pollJobs();drawMedia()});
 const clearFixes=guard(async()=>{S.project=await api(`/api/projects/${P().id}/beats/${S.open}/fix`,'POST',{clear:true});drawMedia();loadPrompt()});
-const enhanceClip=guard(async()=>{await api(`/api/projects/${P().id}/beats/${S.open}/enhance`,'POST',{});toast2('Upscalingâ€¦');pollJobs()});
+const enhanceClip=guard(async()=>{await api(`/api/projects/${P().id}/beats/${S.open}/enhance`,'POST',{});toast2('Upscaling…');pollJobs()});
 const selImg=guard(async f=>{const b=curBeat();S.project=await api(`/api/projects/${P().id}/beats/${b.id}`,'PATCH',{selected_image:f});curBeat()._view='image';drawMedia();renderBoardIf()});
 const selVid=guard(async f=>{const b=curBeat();S.project=await api(`/api/projects/${P().id}/beats/${b.id}`,'PATCH',{selected_video:f});drawMedia();renderBoardIf()});
 const delMedia=guard(async f=>{if(!confirm('Delete this file?'))return;S.project=await api(`/api/projects/${P().id}/beats/${S.open}/media`,'DELETE',{file:f});drawMedia();renderBoardIf()});
 const uploadImg=guard(async inp=>{const f=inp.files[0];if(!f)return;const fd=new FormData();fd.append('file',f);S.project=await api(`/api/projects/${P().id}/beats/${S.open}/upload-image`,'POST',fd);inp.value='';toast2('Image added. This clip will now open on it.');openBeat(S.open)});
-const approveStill=guard(async()=>{const b=curBeat();const on=!b.still_ok;S.project=await api(`/api/projects/${P().id}/beats/${b.id}`,'PATCH',{still_ok:on});drawMedia();renderBoardIf();if(on){const nx=P().beats.findIndex(x=>!x.still_ok);toast2(nx>=0?`Still approved. Next: scene ${nx+1}. Use Tools, “Make the next stillâ€.`:'Every still is approved. Now render the clips.')}});
+const approveStill=guard(async()=>{const b=curBeat();const on=!b.still_ok;S.project=await api(`/api/projects/${P().id}/beats/${b.id}`,'PATCH',{still_ok:on});drawMedia();renderBoardIf();if(on){const nx=P().beats.findIndex(x=>!x.still_ok);toast2(nx>=0?`Still approved. Next: scene ${nx+1}. Use Tools, “Make the next still”.`:'Every still is approved. Now render the clips.')}});
 const nextStill=guard(async()=>{const r=await api(`/api/projects/${P().id}/next-still`,'POST',{});toast2(`Making the still for scene ${r.scene}. Open it when it finishes, then approve it.`);pollJobs();openBeat(P().beats[r.scene-1].id)});
 const genImg=guard(async n=>{await api(`/api/projects/${P().id}/beats/${S.open}/image`,'POST',{count:n});pollJobs()});
 const genVid=guard(async(be,opt)=>{if(document.activeElement)document.activeElement.blur();await new Promise(r=>setTimeout(r,250));await api(`/api/projects/${P().id}/beats/${S.open}/video`,'POST',{backend:be,seconds:beatSecs(curBeat()),...(opt||{})});toast2('Video queued. It runs one at a time after any earlier ComfyUI jobs.');pollJobs()});
@@ -681,9 +841,9 @@ function renderScore(){
   const p=P();if(!p){$('#main').innerHTML='<div class="card">Open or create a project first.</div>';return}
   const cues=(p.score&&p.score.cues)||[];
   $('#main').innerHTML=`<div class="card" data-acc="music"><h2>Music plan <small>the writer reads your scenes and writes a prompt for each stretch of the film</small></h2>
-    <div class="actions"><button class="b p" id="scBtn">ðŸŽµ ${cues.length?'Write the music plan again':'Write the music plan'}</button>
+    <div class="actions"><button class="b p" id="scBtn">🎵 ${cues.length?'Write the music plan again':'Write the music plan'}</button>
     ${cues.length?'<button class="b" id="scAll">Copy everything as text</button>':''}
-    <span class="hint">Paste each “Style promptâ€ into MiniMax Music’s prompt box and each “Structureâ€ into its lyrics box. Generate one cue at a time, with no vocals. ${p.score&&p.score.made?'Written '+esc(p.score.made)+'.':''}</span></div></div>
+    <span class="hint">Paste each “Style prompt” into MiniMax Music’s prompt box and each “Structure” into its lyrics box. Generate one cue at a time, with no vocals. ${p.score&&p.score.made?'Written '+esc(p.score.made)+'.':''}</span></div></div>
     ${cues.map((c,i)=>`<div class="card" data-i="${i}"><h2><input data-k="title" value="${esc(c.title)}" style="width:55%"> <small>Scenes ${c.from}–${c.to} · ${cueTime(p,c)}</small></h2>
       <div class="hint">${esc(c.why)} · Level: <b>${esc(c.level)}</b> · In: ${esc(c.fade_in)} · Out: ${esc(c.fade_out)}</div>
       <label>Style prompt <button class="b s" data-copy="music_prompt">copy</button></label><textarea data-k="music_prompt" style="min-height:70px">${esc(c.music_prompt)}</textarea>
@@ -740,6 +900,8 @@ const editorExport=guard(async()=>{await api(`/api/projects/${P().id}/editor-exp
 const addShot=guard(async()=>{const r=await api(`/api/projects/${P().id}/beats/${S.open}/add-shot`,'POST');S.project=r;const nid=r._new_beat;renderBoardIf();if(nid)openBeat(nid);toast2('Shot added after this one, in the same place with the same people and positions. Say what happens in it.')});
 
 /* ---------- JOBS ---------- */
+const jobIcon=j=>j.kind==='video'?'🎬':j.kind==='image'?'🖼':j.lane==='llm'?'✦':'⚙';
+const jobTime=j=>{if(j.status==='queued')return 'Waiting';const terminal=['done','error','cancelled'].includes(j.status),start=j.started||j.created;let end;if(Number.isFinite(j.finished))end=j.finished;else if(terminal)end=S.jobEnded[j.id]||(S.jobEnded[j.id]=Date.now()/1000);else end=Date.now()/1000;const sec=Math.max(0,Math.floor(end-start));const d=sec<60?`${sec}s`:`${Math.floor(sec/60)}m ${sec%60}s`;return terminal?`Finished in ${d}`:`Running ${d}`};
 async function pollJobs(){
   let jobs;try{jobs=await api('/api/jobs')}catch{return}
   const active=jobs.filter(j=>j.status==='queued'||j.status==='running');
@@ -748,8 +910,8 @@ async function pollJobs(){
   S.jobsLoaded=true;S.jobs=jobs;
   const show=jobs.slice(-8);
   const openReason=new Set([...document.querySelectorAll('#jobs details[open]')].map(d=>d.dataset.job));
-  $('#jobs').innerHTML=show.length?show.map(j=>`<div class="job ${j.status}"><b>${esc(j.label)}</b> <span class="mute">· ${j.status}</span>${j.status==='queued'||j.status==='running'?` <button class="x" style="font-size:12px" onclick="cancelJob('${j.id}')">cancel</button>`:''}
-    <div class="m" title="${esc(j.message)}">${esc(j.message)}</div>${j.lane==='llm'?`<details data-job="${j.id}"><summary>${j.reasoning?'Show model reasoning':'Waiting for model reasoning'}</summary><div class="reasoning">${j.reasoning?esc(j.reasoning):'The selected model has not sent a reasoning update yet. Some models do not provide a separate reasoning stream.'}</div></details>`:''}${j.status==='running'?`<div class="bar"><i style="width:${Math.round(j.progress*100)}%"></i></div>`:''}</div>`).join('')+`<button class="b s" style="flex:none" onclick="clearJobs()">clear</button>`:'<span class="mute">No jobs running. Image and video renders queue here and run one at a time.</span>';
+  $('#jobs').classList.toggle('collapsed',S.jobsCollapsed);
+  $('#jobs').innerHTML=`<div class="jobs-head"><span>JOB STATUS &amp; QUEUE</span><button title="${S.jobsCollapsed?'Expand':'Collapse'} job sidebar" aria-label="${S.jobsCollapsed?'Expand':'Collapse'} job sidebar" onclick="toggleJobsSidebar()">${S.jobsCollapsed?'‹':'›'}</button></div>`+(show.length?show.map(j=>S.jobsCollapsed?`<button class="job-mini ${j.status}" title="${esc(j.label)} · ${esc(j.status)} · ${jobTime(j)}" aria-label="${esc(j.label)} · ${esc(j.status)} · ${jobTime(j)}" onclick="toggleJobsSidebar()">${jobIcon(j)}<i></i></button>`:`<div class="job ${j.status}"><div class="job-meta"><b>${esc(j.label)}</b><span class="job-time">${jobTime(j)}</span></div><div class="m" title="${esc(j.message)}">${esc(j.message)}</div>${j.lane==='llm'?`<details data-job="${j.id}"><summary>${j.reasoning?'Show model reasoning':'Waiting for model reasoning'}</summary><div class="reasoning">${j.reasoning?esc(j.reasoning):'The selected model has not sent a reasoning update yet. Some models do not provide a separate reasoning stream.'}</div></details>`:''}${j.status==='running'?`<div class="bar"><i style="width:${Math.round(j.progress*100)}%"></i></div>`:''}</div>`).join('')+`<button class="b s" style="flex:none" onclick="clearJobs()">clear</button>`:'<span class="mute">No jobs running. Image and video renders queue here and run one at a time.</span>');
   document.querySelectorAll('#jobs details[data-job]').forEach(d=>{if(openReason.has(d.dataset.job))d.open=true});
   if(finished&&P()){
     S.project=await api('/api/projects/'+P().id);loadProjects();
@@ -760,6 +922,7 @@ async function pollJobs(){
 }
 const cancelJob=guard(async id=>{await api(`/api/jobs/${id}/cancel`,'POST');pollJobs()});
 const clearJobs=guard(async()=>{await api('/api/jobs/clear','POST');pollJobs()});
+function toggleJobsSidebar(){S.jobsCollapsed=!S.jobsCollapsed;document.body.classList.toggle('jobs-collapsed',S.jobsCollapsed);pollJobs()}
 const usePreviousLastFrame=guard(async id=>{S.project=await api(`/api/projects/${P().id}/beats/${id}`,'PATCH',{link:'continue'});drawFields();drawMedia();renderBoardIf();toast2('This scene will start from the previous scene’s selected clip.');});
 
 /* ---------- SETUP ---------- */
@@ -800,9 +963,9 @@ async function renderSetup(){
       <div><label>Spending cap, dollars (0 = none)</label><input id="k_cap" type="number" step="0.5" min="0" value="${c.cloud.cap}"></div>
       <div><label>Counted so far</label><div>$${Number(c.cloud.spent).toFixed(2)} <button class="b s" onclick="resetSpent()">Reset</button></div></div></div>
     <div class="hint">A run stops when the next clip would pass the cap. The total is this app’s own count of what it sent, not your provider’s bill. Prices were read from fal.ai and Ideogram on 17–18 Dec 2026: check them before you rely on the estimate. Keys stay on this PC, in data/config.json.</div>
-    <div class="hint">fal.ai has no first-frame input, so “Continueâ€ and “Start from approved stillâ€ give the picture to the model as one more reference (the way Match does). It follows closely, but not to the exact frame. The Ideogram API takes one character photo, so only the first person in a scene is held to their photo. Check that the MiniMax H3 licence allows your region before you publish what you make.</div>
+    <div class="hint">fal.ai has no first-frame input, so “Continue” and “Start from approved still” give the picture to the model as one more reference (the way Match does). It follows closely, but not to the exact frame. The Ideogram API takes one character photo, so only the first person in a scene is held to their photo. Check that the MiniMax H3 licence allows your region before you publish what you make.</div>
     <div class="actions"><button class="b p" onclick="saveConfig().then(()=>renderSetup())">Save settings</button></div></div>
-  <div class="card" data-acc="minimax"><h2>MiniMax video <small>reference-to-video workflow</small></h2><div id="mm">â€¦</div></div>
+  <div class="card" data-acc="minimax"><h2>MiniMax video <small>reference-to-video workflow</small></h2><div id="mm">…</div></div>
   <div class="card" data-acc="comfy"><h2>ComfyUI &amp; film settings</h2>
     <div class="row"><div><label>ComfyUI URL</label><input id="c_curl" value="${esc(c.comfy.url)}"></div>
       <div><label>Still width</label><input id="c_w" type="number" value="${c.film.width}"></div>
@@ -835,7 +998,7 @@ async function renderMinimax(){
     <div class="row"><div><label>Video width (0 = workflow’s own)</label><input id="c_mw" type="number" step="32" value="${s.width}"></div><div><label>Video height (0 = workflow’s own)</label><input id="c_mh" type="number" step="32" value="${s.height}"></div></div>
     <div class="row"><div><label>Draft width</label><input id="c_dw" type="number" step="32" value="${s.draft_width}"></div><div><label>Draft height</label><input id="c_dh" type="number" step="32" value="${s.draft_height}"></div></div>
     <div class="hint">Drafts render at this smaller size to check a shot quickly. 1344 × 768 is a good start for widescreen. Use Final clip when the shot is right.</div>
-    <label class="check"><input id="c_tl" type="checkbox" ${s.timeline?'checked':''}> Put the action in playback order with times, such as (0–3s) â€¦ (3–6s) â€¦ Clips under 6 seconds stay as written.</label>`;
+    <label class="check"><input id="c_tl" type="checkbox" ${s.timeline?'checked':''}> Put the action in playback order with times, such as (0–3s) … (3–6s) … Clips under 6 seconds stay as written.</label>`;
   document.querySelectorAll('#mm input:not([type=file])').forEach(e=>e.onchange=()=>saveConfig());
 }
 const uploadMm=guard(async()=>{const f=$('#u_mm').files[0];if(!f)throw new Error('Choose a .json file first.');const fd=new FormData();fd.append('file',f);await api('/api/workflows/video_minimax','POST',fd);toast2('MiniMax workflow loaded.');await renderMinimax()});
@@ -851,7 +1014,7 @@ const saveConfig=guard(async()=>{
   for(const k of ['#c_gkey','#c_xkey','#k_fal','#k_ideo'])if($(k)&&$(k).value){$(k).value='';$(k).placeholder='leave blank to keep'}
   toast2('Saved.')});
 const resetSpent=guard(async()=>{S.config=await api('/api/config','PUT',{cloud:{reset_spent:true}});renderSetup()});
-const testWriter=guard(async()=>{await saveConfig();$('#testOut').textContent='Asking the writerâ€¦';
+const testWriter=guard(async()=>{await saveConfig();$('#testOut').textContent='Asking the writer…';
   try{const r=await api('/api/writer/test','POST');$('#testOut').textContent=`${r.writer} → ${r.reply}`}catch(e){$('#testOut').textContent='';throw e}
   refreshStatus()});
 async function renderWf(w){
