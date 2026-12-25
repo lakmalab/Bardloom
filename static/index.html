@@ -975,7 +975,7 @@ async function renderSetup(){
     <div class="hint">A run stops when the next clip would pass the cap. The total is this app’s own count of what it sent, not your provider’s bill. Prices were read from fal.ai and Ideogram on 17–18 Dec 2026: check them before you rely on the estimate. Keys stay on this PC, in data/config.json.</div>
     <div class="hint">fal.ai has no first-frame input, so “Continue” and “Start from approved still” give the picture to the model as one more reference (the way Match does). It follows closely, but not to the exact frame. The Ideogram API takes one character photo, so only the first person in a scene is held to their photo. Check that the MiniMax H3 licence allows your region before you publish what you make.</div>
     <div class="actions"><button class="b p" onclick="saveConfig().then(()=>renderSetup())">Save settings</button></div></div>
-  <div class="card" data-acc="minimax"><h2>MiniMax video <small>reference-to-video workflow</small></h2><div id="mm">…</div></div>
+  <div class="card" data-acc="minimax"><h2>MiniMax video <small>ComfyUI workflow choice</small></h2><div id="mm">…</div></div>
   <div class="card" data-acc="comfy"><h2>ComfyUI &amp; film settings</h2>
     <div class="row"><div><label>ComfyUI URL</label><input id="c_curl" value="${esc(c.comfy.url)}"></div>
       <div><label>Still width</label><input id="c_w" type="number" value="${c.film.width}"></div>
@@ -999,8 +999,10 @@ async function renderSetup(){
 }
 async function renderMinimax(){
   const m=await api('/api/minimax'),s=m.settings;
-  $('#mm').innerHTML=`<div>Using <b>${esc(m.source)}</b>. The app sets the prompt, headshots, clip length, seed and the pinned last frame, and skips the workflow’s own prompt upsampler.</div>
-    <div class="actions"><input type="file" accept=".json" id="u_mm" style="max-width:320px"><button class="b s" onclick="uploadMm()">Upload a different workflow (API format)</button></div>
+  $('#mm').innerHTML=`<div><label>ComfyUI video workflow</label><select id="c_mm_workflow" onchange="setVideoWorkflow()"><option value="current" ${s.workflow!=='reference'?'selected':''}>Current: MiniMax H3 Image-to-Video</option><option value="reference" ${s.workflow==='reference'?'selected':''}>Earlier: MiniMax H3 Reference-to-Video</option></select></div>
+    <div class="hint">The earlier reference workflow is included with Clapboard. This choice applies when rendering with ComfyUI; cloud video rendering keeps using the selected fal.ai model.</div>
+    <div>Using <b>${esc(m.source)}</b>. The app sets the prompt, headshots, clip length, seed and pinned frames, and skips the workflow’s own prompt upsampler.</div>
+    <div class="actions"><input type="file" accept=".json" id="u_mm" style="max-width:320px"><button class="b s" onclick="uploadMm()">Upload a different current workflow (API format)</button></div>
     ${m.loras.map(x=>`<label class="check"><input type="checkbox" class="c_lora" value="${esc(x.node)}" ${s.skip_loras.includes(x.node)?'':'checked'}> Apply LoRA: ${esc(x.name)} (strength ${x.strength})</label>`).join('')}
     <label class="check"><input id="c_show" type="checkbox" ${s.show_frame_to_prompt?'checked':''}> Also give the last frame to the prompt as a picture (it is always pinned as frame 1)</label>
     <div class="row"><div><label>Longest chain of clips that carry on from each other (0 = no limit)</label><input id="c_chain" type="number" min="0" max="20" value="${s.max_chain??2}"></div></div>
@@ -1011,7 +1013,8 @@ async function renderMinimax(){
     <label class="check"><input id="c_tl" type="checkbox" ${s.timeline?'checked':''}> Put the action in playback order with times, such as (0–3s) … (3–6s) … Clips under 6 seconds stay as written.</label>`;
   document.querySelectorAll('#mm input:not([type=file])').forEach(e=>e.onchange=()=>saveConfig());
 }
-const uploadMm=guard(async()=>{const f=$('#u_mm').files[0];if(!f)throw new Error('Choose a .json file first.');const fd=new FormData();fd.append('file',f);await api('/api/workflows/video_minimax','POST',fd);toast2('MiniMax workflow loaded.');await renderMinimax()});
+const uploadMm=guard(async()=>{const f=$('#u_mm').files[0];if(!f)throw new Error('Choose a .json file first.');const fd=new FormData();fd.append('file',f);await api('/api/workflows/video_minimax','POST',fd);toast2('Current MiniMax workflow loaded.');await renderMinimax()});
+const setVideoWorkflow=guard(async()=>{S.config=await api('/api/config','PUT',{minimax:{workflow:$('#c_mm_workflow').value}});await renderMinimax()});
 const saveConfig=guard(async()=>{
   const body={llm:{writer:$('#c_writer').value,review:$('#c_review').checked,
       gemini:{api_key:$('#c_gkey').value,model:$('#c_gmodel').value.trim(),thinking:$('#c_gthink').value},
@@ -1019,7 +1022,7 @@ const saveConfig=guard(async()=>{
       openai:{url:$('#c_xurl').value,model:$('#c_xmodel').value.trim(),api_key:$('#c_xkey').value}},
     comfy:{url:$('#c_curl').value},film:{width:$('#c_w').value,height:$('#c_h').value,fps:$('#c_fps').value,ref_prefix:$('#c_pref').checked,image_model:$('#c_model').value,ph3_width:$('#c_pw').value,ph3_height:$('#c_ph').value,ideogram_width:$('#c_iw').value,ideogram_height:$('#c_ih').value,ideogram_boxes:$('#c_ibox').checked}};
   if($('#k_video'))body.cloud={video:$('#k_video').checked,stills:$('#k_stills').checked,fal_key:$('#k_fal').value,ideogram_key:$('#k_ideo').value,video_model:$('#k_model').value,draft_res:$('#k_draft').value,final_res:$('#k_final').value,aspect:$('#k_aspect').value,ideogram_speed:$('#k_speed').value,cap:$('#k_cap').value};
-  if($('#c_show'))body.minimax={skip_loras:[...document.querySelectorAll('.c_lora')].filter(e=>!e.checked).map(e=>e.value),show_frame_to_prompt:$('#c_show').checked,width:+$('#c_mw').value,height:+$('#c_mh').value,draft_width:+$('#c_dw').value,draft_height:+$('#c_dh').value,timeline:$('#c_tl').checked,max_chain:+$('#c_chain').value};
+  if($('#c_show'))body.minimax={workflow:$('#c_mm_workflow').value,skip_loras:[...document.querySelectorAll('.c_lora')].filter(e=>!e.checked).map(e=>e.value),show_frame_to_prompt:$('#c_show').checked,width:+$('#c_mw').value,height:+$('#c_mh').value,draft_width:+$('#c_dw').value,draft_height:+$('#c_dh').value,timeline:$('#c_tl').checked,max_chain:+$('#c_chain').value};
   S.config=await api('/api/config','PUT',body);drawWriter();
   for(const k of ['#c_gkey','#c_xkey','#k_fal','#k_ideo'])if($(k)&&$(k).value){$(k).value='';$(k).placeholder='leave blank to keep'}
   toast2('Saved.')});
