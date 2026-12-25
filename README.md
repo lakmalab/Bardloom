@@ -4,7 +4,7 @@ Turn a story into a storyboard, stills and AI video clips, on your own PC or wit
 
 Your story -> beats -> dialogue -> stills -> MiniMax H3 clips (ComfyUI or fal.ai) -> one finished film.
 
-![Storyboard tab](docs/storyboard.webp)
+![BardLoom Plan & Shoot](docs/Screenshot%202026-12-25%20185827.png)
 
 ## What it does
 - **Plans the film.** The writer reads your story and splits it into beats (scenes). In narrative mode it decides how many scenes the story needs; in timer mode you choose the length.
