@@ -454,6 +454,7 @@ function renderStory(){
         <input id="f_dur" type="range" min="60" max="1200" step="30" value="${p.duration_sec}"><div class="hint" id="longWarn"></div></div>
       <div><label>Seconds per video clip</label><select id="f_clip">${[5,6,8,10,12,15].map(v=>`<option ${v==clip?'selected':''}>${v}</option>`).join('')}</select></div>
       <div><label>Video aspect ratio</label><select id="f_aspect">${[['16:9','Landscape widescreen'],['9:16','Vertical'],['1:1','Square'],['4:3','Classic landscape'],['3:4','Portrait'],['21:9','Ultrawide']].map(([r,l])=>`<option value="${r}" ${(p.aspect_ratio||S.config?.cloud?.aspect||'16:9')===r?'selected':''}>${r} · ${l}</option>`).join('')}</select><div class="hint">Used for new clips; existing clips stay unchanged.</div></div>
+      <div><label>Story depth</label><select id="f_expand"><option value="auto" ${(p.expand_story||'auto')==='auto'?'selected':''}>Auto (expand short ideas, keep full scripts faithful)</option><option value="expand" ${p.expand_story==='expand'?'selected':''}>Expand into a rich cinematic film</option><option value="faithful" ${p.expand_story==='faithful'?'selected':''}>Stay faithful to my script</option></select><div class="hint">Short prompts get a full 3-act treatment, motifs, silent beats &amp; subtext.</div></div>
       <div><label>Dialogue language</label><input id="f_lang" value="${esc(p.language)}"></div>
     </div>
     <div class="row"><div><label>Visual style <small class="mute">(leave empty and the writer chooses what suits the story)</small></label><textarea id="f_style" style="min-height:56px" placeholder="e.g. warm golden-hour light, natural skin tones, calm static camera">${esc(p.style_pref)}</textarea>${!p.style_pref&&p.style_bible?`<div class="hint"><b>The writer chose:</b> ${esc(p.style_bible)}</div>`:''}</div>
@@ -464,7 +465,7 @@ function renderStory(){
   </div><div class="col">
   ${refsCard()}
   <div class="card project-section" data-project-section="costumes" id="section-costumes" data-acc="costumes"><h2>Costumes <small>what each character wears, decided once and copied word for word into every scene</small></h2>
-    <textarea id="f_cost" style="min-height:130px" placeholder="Maya&#10;A: orange cotton kurta, beige salwar, loose braid&#10;B: white floral top, pink dupatta, jeans&#10;Raj&#10;A: grey crew-neck t-shirt, loose trousers">${esc(costText(p.costumes))}</textarea>
+    <textarea id="f_cost" style="min-height:130px" placeholder="Maya&#10;A: blue denim jacket, dark trousers, loose braid&#10;B: white floral top, pink scarf, jeans&#10;Raj&#10;A: grey crew-neck t-shirt, loose trousers">${esc(costText(p.costumes))}</textarea>
     <div class="hint">One name per block, then one line per outfit (A, B, C). The writer picks the outfit letter for each scene, and changes it only when the story gives a reason. Edit freely: scenes are updated when you click away.</div>
     <label class="check"><input type="checkbox" id="f_usecost" ${p.use_costumes===false?'':'checked'}> Let the writer plan the costumes when I plan the film. Untick to take the clothes from your photos only (add full-length outfit photos under each person).</label>
     <div class="actions"><button class="b s" onclick="costumePlan(false)">👗 ${Object.keys(p.costumes||{}).length?'Choose outfits for every scene':'Let the writer decide the costumes'}</button>${Object.keys(p.costumes||{}).length?'<button class="b s" onclick="costumePlan(true)">↻ New costume list from the story</button>':''}</div></div>
@@ -477,18 +478,27 @@ function renderStory(){
     <label>Logline</label><input id="b_log" value="${esc(p.logline)}">
     <label>Style bible (used in every video prompt)</label><textarea id="b_style">${esc(p.style_bible)}</textarea>
     <label>Always avoid (added to every video prompt. Separate with commas)</label><input id="b_avoid" placeholder="e.g. flickering light, extra fingers, a different scooty colour" value="${esc(p.avoid||'')}">
+    ${p.treatment&&Object.keys(p.treatment).length?`<details style="margin-top:12px"><summary style="cursor:pointer;font-weight:600">Developed film treatment</summary><div style="margin-top:8px;font-size:.9em;line-height:1.5;color:var(--mut,#a8b0bd)">
+      ${p.treatment.theme_question?`<div><b>Theme:</b> ${esc(p.treatment.theme_question)}</div>`:''}
+      ${p.treatment.opening_image?`<div><b>Opening image:</b> ${esc(p.treatment.opening_image)}</div>`:''}
+      ${p.treatment.closing_image?`<div><b>Closing image:</b> ${esc(p.treatment.closing_image)}</div>`:''}
+      ${(p.treatment.visual_motifs||[]).length?`<div><b>Visual motifs:</b> ${p.treatment.visual_motifs.map(m=>esc(m)).join(' · ')}</div>`:''}
+      ${p.treatment.sound_arc?`<div><b>Sound arc:</b> ${esc(p.treatment.sound_arc)}</div>`:''}
+      ${(p.treatment.characters||[]).length?`<div style="margin-top:6px"><b>Character arcs:</b><ul style="margin:4px 0 0 18px;padding:0">${p.treatment.characters.map(c=>`<li><b>${esc(c.name||'')}:</b> ${esc([c.want&&('wants '+c.want),c.need&&('needs '+c.need),c.arc,c.voice&&('voice: '+c.voice)].filter(Boolean).join(' · '))}</li>`).join('')}</ul></div>`:''}
+      ${(p.treatment.acts||[]).length?`<div style="margin-top:6px"><b>Acts:</b><ul style="margin:4px 0 0 18px;padding:0">${p.treatment.acts.map(a=>`<li><b>${esc(a.act||a.title||'')}:</b> ${(a.sequences||[]).map(s=>esc(typeof s==='string'?s:(s.title||''))).filter(Boolean).join(' → ')}</li>`).join('')}</ul></div>`:''}
+    </div></details>`:''}
     <div class="actions"><button class="b p" onclick="S.tab='board';render()">Go to storyboard →</button></div></div>`:''}
   </div></div></div></div>`;
   scrollProjectSection(S.storySection||'brief');
-  const save=guard(async()=>{S.project=await api('/api/projects/'+p.id,'PATCH',{name:$('#f_name').value,theme:$('#f_theme').value,duration_sec:+$('#f_dur').value,auto_length:$('#f_auto').checked,clip_seconds:+$('#f_clip').value,aspect_ratio:$('#f_aspect').value,language:$('#f_lang').value,style_pref:$('#f_style').value,notes:$('#f_notes').value});loadProjects()});
-  ['f_name','f_theme','f_lang','f_style','f_notes','f_clip','f_aspect','f_auto'].forEach(i=>$('#'+i).onchange=save);
+  const save=guard(async()=>{S.project=await api('/api/projects/'+p.id,'PATCH',{name:$('#f_name').value,theme:$('#f_theme').value,duration_sec:+$('#f_dur').value,auto_length:$('#f_auto').checked,expand_story:$('#f_expand').value,clip_seconds:+$('#f_clip').value,aspect_ratio:$('#f_aspect').value,language:$('#f_lang').value,style_pref:$('#f_style').value,notes:$('#f_notes').value});loadProjects()});
+  ['f_name','f_theme','f_lang','f_style','f_notes','f_clip','f_aspect','f_auto','f_expand'].forEach(i=>$('#'+i).onchange=save);
   $('#f_sets').onchange=guard(async()=>{S.project=await api(`/api/projects/${p.id}/sets`,'PUT',{text:$('#f_sets').value});toast2('Sets saved.')});
   $('#f_autodir').onchange=guard(async()=>{S.project=await api(`/api/projects/${p.id}`,'PATCH',{auto_director:$('#f_autodir').checked});toast2($('#f_autodir').checked?'The director pass will run after the scenes are written.':'The director pass is off. Run it from Tools when you want it.')});
   $('#f_usecost').onchange=guard(async()=>{S.project=await api(`/api/projects/${p.id}`,'PATCH',{use_costumes:$('#f_usecost').checked});toast2($('#f_usecost').checked?'The writer will plan costumes with the film.':'No costumes will be invented. Clothes come from your photos.')});
   $('#f_cost').onchange=guard(async()=>{S.project=await api(`/api/projects/${p.id}/costumes`,'PUT',{text:$('#f_cost').value});toast2('Costumes saved; scenes updated.')});
   const longNote=()=>{const n=Math.round(+$('#f_dur').value/+$('#f_clip').value);$('#longWarn').textContent=n>60?`${n} scenes in one go is a lot. The plan can get cut off. Raise “Context size” in Setup (32768 or more), or split the film into parts of 5-8 minutes.`:''};
   const applyMode=()=>{const on=$('#f_auto').checked;$('#timerLbl').style.display=on?'none':'';$('#narrLbl').style.display=on?'':'none';$('#f_dur').disabled=on;$('#f_dur').style.opacity=on?.35:1;
-    if(on)$('#longWarn').textContent='No scene quota. The writer adds a scene only when the story shifts (a feeling, a change of power or a reveal) and splits any speech longer than about 10 seconds into more scenes. “Seconds per video clip” is only how long each clip renders.';else longNote()};
+    if(on)$('#longWarn').textContent='No rigid scene quota. With Story depth set to Auto or Expand, even a short prompt gets a full 3-act treatment (typically 20–28 beats with silent atmospheric shots and subtext). “Seconds per video clip” is only how long each clip renders.';else longNote()};
   $('#f_auto').addEventListener('change',applyMode);
   $('#f_dur').oninput=e=>{const d=+e.target.value;$('#durLbl').textContent=(d/60).toFixed(1);$('#estLbl').textContent=Math.round(d/+$('#f_clip').value);longNote()};
   $('#f_clip').addEventListener('change',()=>{$('#estLbl').textContent=Math.round(+$('#f_dur').value/+$('#f_clip').value);if(!$('#f_auto').checked)longNote()});applyMode();
@@ -832,7 +842,7 @@ const approveStill=guard(async()=>{const b=curBeat();const on=!b.still_ok;S.proj
 const nextStill=guard(async()=>{const r=await api(`/api/projects/${P().id}/next-still`,'POST',{});toast2(`Making the still for scene ${r.scene}. Open it when it finishes, then approve it.`);pollJobs();openBeat(P().beats[r.scene-1].id)});
 const genImg=guard(async n=>{await api(`/api/projects/${P().id}/beats/${S.open}/image`,'POST',{count:n});pollJobs()});
 const genVid=guard(async(be,opt)=>{if(document.activeElement)document.activeElement.blur();await new Promise(r=>setTimeout(r,250));await api(`/api/projects/${P().id}/beats/${S.open}/video`,'POST',{backend:be,seconds:beatSecs(curBeat()),...(opt||{})});toast2('Video queued. It runs one at a time after any earlier ComfyUI jobs.');pollJobs()});
-const rewritePrompts=guard(async()=>{if(!confirm('Replace this scene’s script with a new one?'))return;await api(`/api/projects/${P().id}/beats/${S.open}/prompts`,'POST');pollJobs()});
+const rewritePrompts=guard(async()=>{const instruction=prompt('What should the model change in this scene? You can request a different tone, action, dialogue, pacing, or anything else. Leave blank for a general rewrite.');if(instruction===null)return;await api(`/api/projects/${P().id}/beats/${S.open}/prompts`,'POST',{instruction});pollJobs()});
 const moveBeat=guard(async d=>{S.project=await api(`/api/projects/${P().id}/beats/${S.open}/move`,'POST',{dir:d});drawFields();drawMedia();renderBoardIf()});
 const delBeat=guard(async()=>{if(!confirm('Delete this scene?'))return;S.project=await api(`/api/projects/${P().id}/beats/${S.open}`,'DELETE');closeDrawer();renderBoardIf()});
 
@@ -935,7 +945,7 @@ async function renderSetup(){
   const c=S.config=await api('/api/config');const st=S.status||{};const models=(st.llm&&st.llm.models)||[];
   const l=c.llm,g=l.gemini,o=l.ollama,x=l.openai;
   $('#main').innerHTML=`
-  <div class="card" data-acc="writer"><h2>Writer <small>breaks the story into beats and writes Hindi dialogue + prompts</small></h2>
+  <div class="card" data-acc="writer"><h2>Writer <small>breaks the story into beats and writes dialogue + prompts</small></h2>
     <label>Active writer</label><select id="c_writer">${[['gemini','Gemini (cloud, free tier)'],['ollama','Ollama (on your PC)'],['openai','Other OpenAI-compatible API (e.g. NVIDIA)']].map(([v,t])=>`<option value="${v}" ${l.writer===v?'selected':''}>${t}</option>`).join('')}</select>
     <div class="row"><div><label>Gemini API key ${g.key_set?'<span class="pill ok">saved</span>':''}</label><input id="c_gkey" type="password" autocomplete="off" placeholder="${g.key_set?'leave blank to keep':'paste your key'}"></div>
       <div><label>Gemini model</label><input id="c_gmodel" value="${esc(g.model)}"></div>
@@ -947,7 +957,7 @@ async function renderSetup(){
     <div class="row"><div><label>Other API URL</label><input id="c_xurl" value="${esc(x.url)}"></div>
       <div><label>Model</label><input id="c_xmodel" value="${esc(x.model)}"></div>
       <div><label>API key ${x.key_set?'<span class="pill ok">saved</span>':''}</label><input id="c_xkey" type="password" autocomplete="off" placeholder="${x.key_set?'leave blank to keep':''}"></div></div>
-    <label class="check"><input id="c_review" type="checkbox" ${l.review?'checked':''}> Second pass: check positions, replies and Hindi grammar (better, but roughly doubles writing time)</label>
+    <label class="check"><input id="c_review" type="checkbox" ${l.review?'checked':''}> Second pass: check positions, replies and language grammar (better, but roughly doubles writing time)</label>
     <div class="actions"><button class="b p" onclick="saveConfig()">Save settings</button><button class="b" onclick="testWriter()">Save &amp; test writer</button><span id="testOut" class="hint"></span></div>
     <div class="hint">Keys are stored only on this PC, in data/config.json. Don’t share that file.</div></div>
   <div class="card" data-acc="cloud"><h2>Cloud rendering <small>no strong PC needed: fal.ai makes the video, Ideogram makes the stills</small></h2>

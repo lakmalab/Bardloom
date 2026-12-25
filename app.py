@@ -1,5 +1,5 @@
 """
-Clapboard (formerly Local Director) - your story -> beats + Hindi dialogue -> MiniMax H3 clips in ComfyUI -> one film.
+Clapboard (formerly Local Director) - your story -> beats + dialogue -> MiniMax H3 clips in ComfyUI -> one film.
 The app runs on your PC; the writer can be Gemini (cloud) or a local model.
 Start with start.bat (Windows) or `python app.py`.
 """
@@ -91,7 +91,7 @@ DEFAULT_CONFIG = {
         "ideogram_boxes": False,
         "width": 1280,
         "height": 720,
-        "language": "Hindi",
+        "language": "English",
         "ref_prefix": True,
         "chain_headshots": False,
     },
@@ -315,8 +315,8 @@ def new_project(name):
         "id": pid, "name": name or "Untitled film", "created": now(), "updated": now(),
         "theme": "", "notes": "", "duration_sec": 120, "clip_seconds": c["clip_seconds"],
         "language": c["language"], "aspect_ratio": default_aspect,
-        "style_pref": "", "auto_length": True,
-        "title": "", "logline": "", "style_bible": "",
+        "style_pref": "", "auto_length": True, "expand_story": "auto",
+        "title": "", "logline": "", "style_bible": "", "treatment": {},
         "characters": [], "locations": [], "refs": [], "beats": [], "costumes": {}, "sets": {}, "use_costumes": True, "avoid": "", "start_from_stills": False, "pin_next_still": False, "schema": 4,
     }
     pdir(pid).mkdir(parents=True, exist_ok=True)
@@ -921,7 +921,7 @@ def enforce_speech(job, pid, only_ids=None):
     return len(todo)
 
 
-def write_scripts(job, pid, indexes_by_id, enforce=True):
+def write_scripts(job, pid, indexes_by_id, enforce=True, extra_instruction=""):
     """Write scripts in small batches, saving after each so nothing is lost if a call fails."""
     llm = cfg()["llm"]
     writer.ORIENT = orientation()
@@ -947,7 +947,7 @@ def write_scripts(job, pid, indexes_by_id, enforce=True):
         job["message"] = (f"Writing scenes {batch[0] + 1}-{batch[-1] + 1} of {len(proj['beats'])} "
                           f"with {writer.writer_label(llm)}")
         try:
-            result = writer.write_batch(llm, proj, batch, _notify(job), lambda: job["cancel"])
+            result = writer.write_batch(llm, proj, batch, _notify(job), lambda: job["cancel"], extra_instruction)
         except RuntimeError as e:
             if job["cancel"]:
                 raise Cancelled()
@@ -1101,6 +1101,29 @@ def job_plan(pid):
         if not proj["theme"].strip():
             raise RuntimeError("Write your story first.")
         llm = cfg()["llm"]
+        if writer.should_expand(proj):
+            job["message"] = f"Developing your idea into a full cinematic treatment with {writer.writer_label(llm)}..."
+            try:
+                tr = writer.develop_story(llm, proj, _notify(job), lambda: job["cancel"])
+            except Cancelled:
+                raise
+            except Exception as e:  # noqa: keep planning even if a small local model skips the treatment step
+                tr = {}
+                job["message"] = f"Skipping story treatment ({e}); planning beats directly..."
+            if tr:
+                def put_treatment(p):
+                    p["treatment"] = tr
+                    if tr.get("title"):
+                        p["title"] = str(tr["title"])
+                    if tr.get("logline"):
+                        p["logline"] = str(tr["logline"])
+                    if tr.get("style_bible"):
+                        p["style_bible"] = h3.clean_style(str(tr["style_bible"]), h3.cast_names(p)) or str(tr["style_bible"])
+                update_project(pid, put_treatment)
+                proj = load_project(pid)
+        else:
+            update_project(pid, lambda p: p.__setitem__("treatment", {}))
+            proj = load_project(pid)
         if not proj.get("costumes") and proj.get("use_costumes", True):
             job["message"] = "Deciding what each character wears..."
             try:
@@ -1213,10 +1236,10 @@ def job_rewrite_images(pid):
     return run
 
 
-def job_beat_prompts(pid, bid):
+def job_beat_prompts(pid, bid, extra_instruction=""):
     def run(job):
         find_beat(load_project(pid), bid)
-        write_scripts(job, pid, [bid], enforce=False)
+        write_scripts(job, pid, [bid], enforce=False, extra_instruction=extra_instruction)
     return run
 
 
@@ -1267,7 +1290,7 @@ def outfit_note(names):
     if not out:
         return ""
     return ("Reference pictures: " + "; ".join(out) + ". Copy the clothes exactly from the outfit picture: every garment and "
-            "layer (a dupatta, scarf or jacket stays on if it is shown), the same colours and shades, and every accessory. "
+            "layer (a scarf or jacket stays on if it is shown), the same colours and shades, and every accessory. "
             "If the written clothing and the outfit picture differ, the picture wins.")
 
 
@@ -1552,7 +1575,7 @@ def job_image(pid, bid, count, after=None):
 
 
 def h3_workflow():
-    """The uploaded MiniMax workflow if it is usable, otherwise the one shipped with the app."""
+    """The uploaded MiniMax workflow if it is usable, otherwise the shipped H3 Turbo workflow."""
     p = wf_path("video_minimax")
     if p.exists():
         wf = json.loads(p.read_text("utf-8"))
@@ -1562,7 +1585,7 @@ def h3_workflow():
         except RuntimeError:
             pass
     if DEFAULT_H3.exists():
-        return json.loads(DEFAULT_H3.read_text("utf-8")), "built-in pi-H3 workflow"
+        return json.loads(DEFAULT_H3.read_text("utf-8")), "built-in MiniMax H3 Turbo workflow"
     raise RuntimeError("Upload your MiniMax reference-to-video workflow in Setup.")
 
 
@@ -1573,7 +1596,7 @@ def _continues(proj, j):
     return b.get("link") == "continue" and not h3.age_changed(proj, prev, b) and not from_still
 
 
-def h3_plan(proj, i, force_frame=False):
+def h3_plan(proj, i, force_frame=False, first_frame_mode=False):
     """Work out references, the pinned frame source and the prompt for scene i."""
     beat = proj["beats"][i]
     members = h3.selected_refs(proj, beat)
@@ -1601,27 +1624,44 @@ def h3_plan(proj, i, force_frame=False):
     still = None
     if not continued and (beat.get("use_still") or from_still) and beat.get("selected_image"):
         still = beat["selected_image"]
-    if not files and not continued and not still:
+    start_file = None
+    start_is_still = False
+    if first_frame_mode and not continued and not matched:
+        if beat.get("selected_image"):
+            start_file, start_is_still = beat["selected_image"], True
+        elif files:
+            start_file = files[0]
+    if not files and not continued and not matched and not still and not start_file:
         raise RuntimeError("Open the scene and click the characters (or place) that should be in it.")
     show = force_frame or cfg()["minimax"].get("show_frame_to_prompt", True)
-    frame_pic = len(files) + 1 if (continued or still) and show else None
+    frame_pic = (1 if first_frame_mode and (continued or matched or start_file) else
+                 len(files) + 1 if (continued or still) and show else None)
     match_pic = len(files) + (1 if frame_pic else 0) + 1 if matched else None
     nxt = proj["beats"][i + 1] if i + 1 < len(proj["beats"]) else None
     end_still = nxt["selected_image"] if proj.get("pin_next_still") and nxt and nxt.get("selected_image") and nxt.get("still_ok") else None
-    end_pic = len(files) + (1 if frame_pic else 0) + (1 if match_pic else 0) + 1 if end_still else None
-    if len(files) + bool(frame_pic) + bool(match_pic) + bool(end_pic) > 9:
+    end_pic = (2 if first_frame_mode else len(files) + (1 if frame_pic else 0) + (1 if match_pic else 0) + 1) if end_still else None
+    if not first_frame_mode and len(files) + bool(frame_pic) + bool(match_pic) + bool(end_pic) > 9:
         raise RuntimeError("MiniMax takes at most 9 pictures. Untick some references in this scene.")
     override = (beat.get("prompt_override") or "").strip()
     refs_dir = media_dir(proj["id"], "refs")
-    voices = [] if override or any(h3.FIXES[k][3] for k in h3.fix_keys(beat)) else h3.scene_voices(proj, beat, members, exists=lambda fn: (refs_dir / fn).exists())
-    prompt = override or h3.compose_prompt(proj, beat, members, bool(continued or still), frame_pic, voices,
-                                            timeline=bool(cfg()["minimax"].get("timeline", True)), match_picture=match_pic,
-                                            end_picture=end_pic)
-    missing = [n for n in beat.get("characters", [])
+    voices = ([] if first_frame_mode else h3.scene_voices(proj, beat, members,
+              exists=lambda fn: (refs_dir / fn).exists()))
+    if override:
+        prompt = override
+    elif first_frame_mode:
+        prompt = h3.compose_i2v_prompt(proj, beat, members,
+                                       timeline=bool(cfg()["minimax"].get("timeline", True)),
+                                       has_last_frame=bool(end_still))
+    else:
+        prompt = h3.compose_prompt(proj, beat, members, bool(continued or still), frame_pic, voices,
+                                   timeline=bool(cfg()["minimax"].get("timeline", True)), match_picture=match_pic,
+                                   end_picture=end_pic)
+    missing = [] if first_frame_mode else [n for n in beat.get("characters", [])
                if not any(h3.same_person(str(n), r["name"]) for r in people)]
     warning = " ".join(x for x in (f"No photo is ticked for: {', '.join(map(str, missing))}." if missing else "", cut) if x)
     return {"end_still": end_still, "end_pic": end_pic, "chain_cut": bool(cut), "files": files, "child": h3.has_child(beat, people, prompt), "continued": continued,
             "prev_video": prev_video, "still": still, "frame_pic": frame_pic, "prompt": prompt, "warning": warning,
+            "first_frame_mode": first_frame_mode, "start_file": start_file, "start_is_still": start_is_still,
             "voices": voices, "matched": matched, "guide_video": guide_video, "match_pic": match_pic}
 
 
@@ -1645,29 +1685,40 @@ def job_minimax(pid, bid, seconds, draft=False, make_final=False, test=False, ke
             proj["beats"][i]["link"] = "new_shot"
         if cloud_on("video"):
             return minimax_cloud(job, pid, proj, i, seconds, draft, make_final, seed, test)
-        plan = h3_plan(proj, i)
+        wf, _ = h3_workflow()
+        first_frame_mode = h3.is_i2v(wf)
+        plan = h3_plan(proj, i, first_frame_mode=first_frame_mode)
         refs = []
-        job["message"] = "Uploading references"
-        for fn in plan["files"]:
-            path = media_dir(pid, "refs") / fn
-            if not path.exists():
-                raise RuntimeError("A reference image is missing. Add it again on the Story tab.")
-            refs.append(upload_file(path))
+        if not first_frame_mode:
+            job["message"] = "Uploading references"
+            for fn in plan["files"]:
+                path = media_dir(pid, "refs") / fn
+                if not path.exists():
+                    raise RuntimeError("A reference image is missing. Add it again on the Story tab.")
+                refs.append(upload_file(path))
         first = None
-        if plan["continued"]:
-            if not plan["prev_video"]:
-                raise RuntimeError(f"Render scene {i} first - scene {i + 1} continues from its last frame.")
-            src = media_dir(pid, "videos") / plan["prev_video"]
+        if plan["continued"] or (first_frame_mode and plan["matched"]):
+            source_video = plan["prev_video"] if plan["continued"] else plan["guide_video"]
+            if not source_video:
+                raise RuntimeError(f"Render scene {i} first - scene {i + 1} needs its last frame.")
+            src = media_dir(pid, "videos") / source_video
             if not src.exists():
                 raise RuntimeError("The previous clip file is missing.")
             job["message"] = f"Taking the last frame of scene {i}"
             png = h3.last_frame(src, media_dir(pid, "frames") / f"{bid}_start.png")
             first = upload_file(png)
+        elif first_frame_mode and plan["start_file"]:
+            source = "images" if plan["start_is_still"] else "refs"
+            path = media_dir(pid, source) / plan["start_file"]
+            if not path.exists():
+                raise RuntimeError("The selected first frame is missing. Make or add the scene still again.")
+            job["message"] = "Uploading first frame"
+            first = upload_file(path)
         elif plan["still"]:
             first = upload_file(media_dir(pid, "images") / plan["still"])
-        if first and plan["frame_pic"]:
+        if first and plan["frame_pic"] and not first_frame_mode:
             refs.append(first)
-        if plan["matched"]:
+        if plan["matched"] and not first_frame_mode:
             if not plan["guide_video"]:
                 raise RuntimeError(f"Render scene {i} first - scene {i + 1} uses its last frame as a guide.")
             src = media_dir(pid, "videos") / plan["guide_video"]
@@ -1679,8 +1730,8 @@ def job_minimax(pid, bid, seconds, draft=False, make_final=False, test=False, ke
         if plan["end_still"]:
             job["message"] = "Uploading the next scene's still"
             last = upload_file(media_dir(pid, "images") / plan["end_still"])
-            refs.append(last)
-        wf, _ = h3_workflow()
+            if not first_frame_mode:
+                refs.append(last)
         mm = cfg()["minimax"]
         audio = []
         for v in plan["voices"]:
@@ -1873,7 +1924,7 @@ def job_subtitles(pid, language=""):
             raise RuntimeError("No scene has dialogue, so there is nothing to subtitle.")
         out = pdir(pid) / "film"
         out.mkdir(exist_ok=True)
-        own = proj.get("language") or "Hindi"
+        own = proj.get("language") or "English"
         files = [{"file": "film.srt", "language": own}]
         (out / "film.srt").write_text(subtitles.to_srt(items), "utf-8")
         lang = (language or "").strip()
@@ -2127,7 +2178,7 @@ def api_config():
 def api_writer_test():
     llm = cfg()["llm"]
     try:
-        text = writer.chat(llm, "You write natural spoken Hindi film dialogue.",
+        text = writer.chat(llm, "You write natural, conversational film dialogue in English.",
                            "Write one short line a wife says as her train is leaving. Reply with the line only.",
                            json_mode=False)
     except RuntimeError as e:
@@ -2190,7 +2241,7 @@ def api_projects():
     return jsonify(items)
 
 
-PROJECT_FIELDS = {"name", "theme", "notes", "duration_sec", "clip_seconds", "language", "aspect_ratio", "style_pref", "auto_length", "score", "title",
+PROJECT_FIELDS = {"name", "theme", "notes", "duration_sec", "clip_seconds", "language", "aspect_ratio", "style_pref", "auto_length", "expand_story", "treatment", "score", "title",
                   "logline", "style_bible", "characters", "locations", "use_costumes", "auto_director", "avoid", "start_from_stills", "pin_next_still", "cut"}
 
 
@@ -2266,10 +2317,14 @@ def api_h3_prompt(pid, bid):
     find_beat(proj, bid)
     i = next(k for k, b in enumerate(proj["beats"]) if b["id"] == bid)
     try:
-        plan = h3_plan(proj, i, force_frame=cloud_on("video"))
+        first_frame_mode = False
+        if not cloud_on("video"):
+            first_frame_mode = h3.is_i2v(h3_workflow()[0])
+        plan = h3_plan(proj, i, force_frame=cloud_on("video"), first_frame_mode=first_frame_mode)
     except RuntimeError as e:
         return jsonify({"prompt": "", "problem": str(e)})
-    return jsonify({"prompt": plan["prompt"], "problem": "", "warning": plan["warning"], "pictures": len(plan["files"]),
+    pictures = (int(bool(plan.get("frame_pic"))) + int(bool(plan.get("end_still")))) if plan.get("first_frame_mode") else len(plan["files"])
+    return jsonify({"prompt": plan["prompt"], "problem": "", "warning": plan["warning"], "pictures": pictures,
                     "continued": plan["continued"], "matched": plan["matched"], "chain_cut": plan["chain_cut"],
                     "end_still": plan["end_still"], "end_pic": plan["end_pic"]})
 
@@ -2689,7 +2744,9 @@ def api_beat_media_delete(pid, bid):
 @app.route("/api/projects/<pid>/beats/<bid>/prompts", methods=["POST"])
 def api_beat_prompts(pid, bid):
     find_beat(load_project(pid), bid)
-    return jsonify(job_public(submit("llm", "prompts", "Rewrite prompts", job_beat_prompts(pid, bid), pid, bid)))
+    body = request.get_json(silent=True) or {}
+    instruction = str(body.get("instruction") or "").strip()[:4000]
+    return jsonify(job_public(submit("llm", "prompts", "Rewrite prompts", job_beat_prompts(pid, bid, instruction), pid, bid)))
 
 
 @app.route("/api/projects/<pid>/beats/<bid>/upload-image", methods=["POST"])

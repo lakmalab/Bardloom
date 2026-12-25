@@ -7,6 +7,7 @@ import subprocess
 from pathlib import Path
 
 REF_NODE = "MiniMaxH3ReferenceToVideo"
+I2V_NODE = "MiniMaxH3ImageToVideo"
 GUIDE_NODE = "MiniMaxH3AddGuide"
 FPS = 24
 
@@ -218,9 +219,9 @@ SPEECH_GAP = 0.4       # pause between two lines
 
 
 def speech_seconds(words, language):
-    """Rough spoken length of one line: Hindi about 2.2 words a second, other languages 2.6, plus a short stop at each sentence end."""
+    """Rough spoken length of one line, plus a short stop at each sentence end."""
     n = len(re.findall(r"\S+", words))
-    rate = 2.2 if str(language or "hindi").lower().startswith("hi") else 2.6
+    rate = 2.6
     return max(0.8, n / rate + 0.3 * len(re.findall(r"[.?!।…]", words)))
 
 
@@ -240,6 +241,45 @@ def timed_action(action, seconds):
     return " ".join(x.rstrip() if x.endswith((".", "!", "?")) else x.rstrip() + "." for x in out) + " "
 
 
+_STOP_MOTION_RE = re.compile(r"\b(stop[- ]motion|claymation|clay animation|puppet animation|felt animation|paper cutout)\b", re.I)
+_2D_ANIM_RE = re.compile(r"\b(2d|hand[- ]drawn|hand[- ]painted|ink[- ]wash|shuimo|sumi[- ]e|watercolor|watercolour|"
+                         r"cel animation|traditional animation|frame[- ]by[- ]frame|illustrated|illustration|anime|"
+                         r"cartoon|woodblock|gouache|pencil|charcoal|pastel|storybook|xuan|rice paper|brush ?work|"
+                         r"calligraphy|comic|manga)\b", re.I)
+_ANY_ANIM_RE = re.compile(r"\b(animation|animated|cgi|3d render|pixar|stylized)\b", re.I)
+
+
+def _style_source(proj):
+    """Style text used to infer whether the film is live-action or animated."""
+    return " ".join(str(proj.get(k) or "") for k in ("style_bible", "style_pref")).strip()
+
+
+def is_animation(proj):
+    src = _style_source(proj)
+    return bool(_STOP_MOTION_RE.search(src) or _2D_ANIM_RE.search(src) or _ANY_ANIM_RE.search(src))
+
+
+def infer_medium(proj):
+    """Return a medium + natural motion instruction matching the film's actual visual style."""
+    src = _style_source(proj)
+    if _STOP_MOTION_RE.search(src):
+        return ("The target video is tactile stop-motion animation with authentic handmade texture, physical weight, "
+                "and expressive character timing.")
+    if _2D_ANIM_RE.search(src):
+        return ("The target video is handcrafted 2D animation with organic timing, expressive poses, natural weight, "
+                "subtle hand-drawn line variation, and fluid secondary motion in hair, fabric, and atmosphere.")
+    if _ANY_ANIM_RE.search(src):
+        return ("The target video is stylized animation with fluid, expressive character movement, natural weight, "
+                "anticipation, and believable follow-through.")
+    return ("The target video is live-action with natural, unforced human performance, subtle breathing, "
+            "believable weight, and organic motion.")
+
+
+def _lang_label(lang):
+    l = str(lang or "English").strip()
+    return l[:1].upper() + l[1:] if l and l.islower() else (l or "English")
+
+
 def avoid_line(proj, beat):
     """What this clip must not do: standing rules for the scene, plus the film's own list."""
     items = []
@@ -249,7 +289,12 @@ def avoid_line(proj, beat):
         items.append("any change of clothing")
     if beat.get("blocking"):
         items.append("mirrored or swapped positions")
-    items += ["cuts or camera changes that are not described", "on-screen text, subtitles or logos"]
+    if is_animation(proj):
+        items += ["stiff mannequin-like poses", "frozen expressions", "plastic AI gloss",
+                  "morphing limbs or faces", "sudden undescribed cuts", "on-screen text, subtitles or logos"]
+    else:
+        items += ["stiff robotic motion", "frozen expressions", "sudden undescribed cuts",
+                  "on-screen text, subtitles or logos"]
     extra = [x.strip() for x in re.split(r"[,\n;]", proj.get("avoid") or "") if x.strip()]
     return "Avoid: " + ", ".join(items + extra) + "."
 
@@ -313,7 +358,7 @@ def cast_names(proj):
 
 def clean_style(text, names=()):
     """The film's look is for every clip, so it may not name a character or say what anyone wears: a sentence that does
-    (\"...the red of Maya's saree\") would put that person and that garment into every scene. Such sentences are dropped."""
+    (\"...the red of Maya's clothing\") would put that person and that garment into every scene. Such sentences are dropped."""
     text = " ".join(str(text or "").split())
     if not text:
         return ""
@@ -393,6 +438,68 @@ def chain_depth(proj, i, continues, limit=0):
     return n
 
 
+def compose_i2v_prompt(proj, beat, members=(), timeline=True, has_last_frame=False):
+    """Prompt for ComfyUI's MiniMax H3 first-frame image-to-video workflow."""
+    names = list(dict.fromkeys(str(x) for x in (beat.get("characters") or [])))
+    tags = {name: f"<Subject {i + 1}>" for i, name in enumerate(names)}
+    lower = {name.lower(): tag for name, tag in tags.items()}
+    pattern = "|".join(re.escape(n) for n in sorted(tags, key=len, reverse=True))
+    def _tag_text(text):
+        if not pattern:
+            return str(text or "")
+        out = re.sub(rf"(?<!\w)(?:{pattern})(?!\w)",
+                     lambda m: lower[m.group(0).lower()], str(text or ""), flags=re.I)
+        return re.sub(r"\b(?:the|THE|The)\s+(<Subject \d+>)", r"\1", out)
+
+    tagged = _tag_text
+    definitions = ["<Picture 1> is the exact first frame of this video."]
+    if has_last_frame:
+        definitions.append("<Picture 2> is the exact final frame of this video.")
+    definitions.extend(f"{tag} is {name} as shown in <Picture 1>; keep their identity and appearance consistent."
+                       for name, tag in tags.items())
+    if beat.get("location"):
+        definitions.append(f"The setting is {beat['location']}, as shown in <Picture 1>.")
+
+    action = tagged(beat.get("action") or beat.get("summary") or beat.get("title") or "A single scene")
+    has_cam_text = bool(str(beat.get("camera") or "").strip())
+    stage = (staging.short_text(proj, beat, include_camera=not has_cam_text)
+             if (beat.get("blocking") or beat.get("shot_size") or beat.get("move")) else "")
+    style = (proj_style(proj) or clean_style(proj.get("style_pref") or "", cast_names(proj))
+             or "Grounded natural realism").rstrip(".")
+    details = [infer_medium(proj), style + "."]
+    if beat.get("shot") and not stage:
+        details.append(beat["shot"].rstrip(".") + ".")
+    if stage:
+        details.append(tagged(stage).rstrip(".") + ".")
+    if beat.get("wardrobe"):
+        details.append(tagged(beat["wardrobe"]).rstrip(".") + ".")
+    details.append(timed_action(action, clip_seconds(proj, beat)).strip() if timeline else action.strip())
+    if has_cam_text:
+        details.append(tagged(single_clip(beat["camera"])).rstrip(".") + ".")
+    details.append(avoid_line(proj, beat))
+
+    lang = _lang_label(proj.get("language"))
+    lines = parse_dialogue(beat.get("dialogue", ""))
+    dialogue = []
+    for speaker, note, words in lines:
+        sp_clean = re.sub(r"^the\s+", "", speaker.strip(), flags=re.I)
+        who = lower.get(speaker.lower()) or lower.get(sp_clean.lower()) or speaker
+        manner = f" ({tagged(note)})" if note else ""
+        dialogue.append(f'{who}{manner} says, <d>[{lang}] {words.strip()}</d>')
+    if fix_keys(beat):
+        details.append("Important: " + " ".join(FIXES[k][1] for k in fix_keys(beat)))
+    if has_last_frame:
+        details.append("End on the exact composition shown in <Picture 2>.")
+    return "\n".join([
+        "subject_definitions:", *definitions, "", "summary:",
+        "[first-frame image-to-video] " + tagged(beat.get("summary") or beat.get("title") or "A single scene").strip(), "",
+        "detailed_description:", "[Shot 1] " + " ".join(details), "",
+        "dialogue:", *(dialogue or ["No dialogue."]), "",
+        "overall_soundscape: " + (beat.get("sound") or "Quiet natural ambience matching the location."), "",
+        "non_diegetic_music: N/A",
+    ])
+
+
 def compose_prompt(proj, beat, members, continued, frame_picture, voices=None, timeline=True, match_picture=None,
                    end_picture=None):
     """Build the six-section MiniMax H3 full-reference prompt.
@@ -415,7 +522,8 @@ def compose_prompt(proj, beat, members, continued, frame_picture, voices=None, t
             return text
         pattern = "|".join(re.escape(n) for n in sorted(tags, key=len, reverse=True))
         lower = {n.lower(): t for n, t in tags.items()}
-        return re.sub(rf"(?<!\w)(?:{pattern})(?!\w)", lambda m: lower[m.group(0).lower()], text, flags=re.I)
+        out = re.sub(rf"(?<!\w)(?:{pattern})(?!\w)", lambda m: lower[m.group(0).lower()], text, flags=re.I)
+        return re.sub(r"\b(?:the|THE|The)\s+(<Subject \d+>)", r"\1", out)
 
     defs, keep = [], []
     for i, c in enumerate(members):
@@ -432,7 +540,7 @@ def compose_prompt(proj, beat, members, continued, frame_picture, voices=None, t
             keep.append(f"<Subject {i + 1}> (appears in [Shot 1]): fully_preserved - the face, facial structure, "
                         f"skin tone and hair from <Picture {pic}> are retained exactly"
                         + (f", and the complete outfit from <Picture {body}> (every garment, accessory, colour and shade, "
-                           f"including any dupatta, scarf or jacket) is worn exactly as shown." if body else "."))
+                           f"including any scarf or jacket) is worn exactly as shown." if body else "."))
     if continued and frame_picture:
         defs.append(f"<Picture {frame_picture}> is the first frame of [Shot 1], the final frame of the previous clip.")
         keep.append(f"<Picture {frame_picture}> ([Shot 1] first frame): fully_preserved - composition, positions, "
@@ -489,7 +597,7 @@ def compose_prompt(proj, beat, members, continued, frame_picture, voices=None, t
     lines = parse_dialogue(beat.get("dialogue", ""))
     speakers = {}
     spoken = []
-    lang = proj.get("language") or "Hindi"
+    lang = _lang_label(proj.get("language"))
     seconds = clip_seconds(proj, beat)
     cleaned = []
     for speaker, note, words in lines:
@@ -501,10 +609,11 @@ def compose_prompt(proj, beat, members, continued, frame_picture, voices=None, t
     cursor = max(0.0, min(SPEECH_LEAD_IN, seconds - total - 0.3))
     first_start = cursor
     for speaker, note, words, dur in cleaned:
-        sid = speakers.setdefault(speaker.lower(), f"S{len(speakers) + 1}")
-        tag = next((t for n, t in tags.items() if n.lower() == speaker.lower()), None) or \
+        sp_clean = re.sub(r"^the\s+", "", speaker.strip(), flags=re.I)
+        sid = speakers.setdefault(sp_clean.lower(), f"S{len(speakers) + 1}")
+        tag = next((t for n, t in tags.items() if n.lower() in (speaker.lower(), sp_clean.lower())), None) or \
             next((f"<Subject {i + 1}>" for i, c in enumerate(members)
-                  if c.get("kind") != "place" and same_person(speaker, c["name"])), None)
+                  if c.get("kind") != "place" and same_person(sp_clean, c["name"])), None)
         who = f"{tag} ({sid})" if tag else f"{speaker} ({sid})"
         manner = f", {tagged(note).rstrip('.')}," if note else ""
         end = min(float(seconds), cursor + dur)
@@ -516,7 +625,9 @@ def compose_prompt(proj, beat, members, continued, frame_picture, voices=None, t
     if not action:
         raise RuntimeError("This scene has no action description yet. Write the script first.")
     opening = f"The shot begins from <Picture {frame_picture}>. " if continued and frame_picture else ""
-    stage = staging.short_text(proj, beat) if (beat.get("blocking") or beat.get("shot_size") or beat.get("move")) else ""
+    has_cam_text = bool(str(beat.get("camera") or "").strip())
+    stage = (staging.short_text(proj, beat, include_camera=not has_cam_text)
+             if (beat.get("blocking") or beat.get("shot_size") or beat.get("move")) else "")
     if stage:
         parts = [opening, tagged(stage).rstrip() + " "]
     else:
@@ -526,15 +637,17 @@ def compose_prompt(proj, beat, members, continued, frame_picture, voices=None, t
     if beat.get("wardrobe"):
         parts.append(f"{tagged(re.sub(r'\\bnow\\s+(?=wearing|dressed)', '', beat['wardrobe'], flags=re.I)).rstrip('.')}. ")
     parts.append((timed_action(action, clip_seconds(proj, beat)) if timeline else action.rstrip(".") + ". "))
-    if beat.get("camera"):
+    if has_cam_text:
         parts.append(f"{tagged(single_clip(beat['camera'])).rstrip('.')}. ")
     if spoken:
-        parts.append(" ".join(spoken) + f" Everyone speaks only {lang}: not a single word of English or any other "
-                     f"language is spoken. The words inside the <d> tags are the only speech in this clip, each said once, "
-                     f"at the times given. Before {first_start:.1f}s, between the lines and from {last_end:.1f}s to the end "
-                     f"nobody says anything: no extra words, murmurs, humming or invented dialogue, and lips stay closed.")
+        lang_rule = (f"Everyone speaks only English, with natural pacing and tone."
+                     if lang.lower().startswith("en")
+                     else f"Everyone speaks only {lang} (no English or any other language).")
+        parts.append(" ".join(spoken) + f" {lang_rule} Each dialogue line is spoken once at its cue; "
+                     f"between and after the lines, characters stay silent with natural breathing, blinks, "
+                     f"and subtle listening reactions.")
     else:
-        parts.append("Nobody speaks.")
+        parts.append("Nobody speaks; keep subtle natural breathing and alive micro-expressions.")
     if end_picture:
         parts.append(f" The shot ends on <Picture {end_picture}>.")
     parts.append(" " + avoid_line(proj, beat))
@@ -542,10 +655,10 @@ def compose_prompt(proj, beat, members, continued, frame_picture, voices=None, t
     if fixes:
         parts.append(" Important: " + " ".join(fixes))
 
-    style = (proj_style(proj) or clean_style(proj.get("style_pref") or "", cast_names(proj)) or "Cinematic realism").strip().rstrip(".")
+    style = (proj_style(proj) or clean_style(proj.get("style_pref") or "", cast_names(proj)) or "Grounded natural realism").strip().rstrip(".")
     return "\n".join(head + [
         "detailed_description:",
-        f"The target video is live-action. {style}.",
+        f"{infer_medium(proj)} {style}.",
         "[Shot 1] " + "".join(parts).strip(), "",
         "overall_soundscape: " + (beat.get("sound") or "Quiet natural ambience matching the location.")
         + (" No voices or speech in the ambience apart from the dialogue lines." if spoken else ""), "",
@@ -571,13 +684,18 @@ def links_of(node):
 
 
 def check_workflow(wf):
-    if len(find_nodes(wf, REF_NODE)) != 1:
-        raise RuntimeError("The MiniMax workflow needs exactly one 'MiniMax H3 Reference to Video' node.")
+    if len(find_nodes(wf, REF_NODE)) + len(find_nodes(wf, I2V_NODE)) != 1:
+        raise RuntimeError("The MiniMax workflow needs exactly one H3 Image to Video or Reference to Video node.")
     if not find_nodes(wf, "SaveVideo") and not find_nodes(wf, "VHS_VideoCombine"):
         raise RuntimeError("The MiniMax workflow needs a Save Video node.")
-    ref = wf[find_nodes(wf, REF_NODE)[0]]
+    node_type = I2V_NODE if find_nodes(wf, I2V_NODE) else REF_NODE
+    ref = wf[find_nodes(wf, node_type)[0]]
     if not isinstance(ref["inputs"].get("vae"), list):
-        raise RuntimeError("Connect the video VAE to the MiniMax H3 Reference to Video node.")
+        raise RuntimeError(f"Connect the video VAE to the {node_type} node.")
+
+
+def is_i2v(wf):
+    return bool(find_nodes(wf, I2V_NODE))
 
 
 def loras(wf):
@@ -585,7 +703,7 @@ def loras(wf):
     for nid, n in wf.items():
         if "lora" in n.get("class_type", "").lower() and "lora_name" in n.get("inputs", {}):
             out.append({"node": nid, "name": n["inputs"]["lora_name"],
-                        "strength": n["inputs"].get("strength_model")})
+                        "strength": n["inputs"].get("strength_model", n["inputs"].get("strength_model_1"))})
     return out
 
 
@@ -632,18 +750,23 @@ def build(wf, prompt, ref_images, seconds, first_frame=None, skip_loras=(), pref
     """
     wf = json.loads(json.dumps(wf))
     check_workflow(wf)
-    ref_id = find_nodes(wf, REF_NODE)[0]
+    i2v = is_i2v(wf)
+    ref_id = find_nodes(wf, I2V_NODE if i2v else REF_NODE)[0]
     ref = wf[ref_id]["inputs"]
-    if len(ref_images) > 9:
+    if not i2v and len(ref_images) > 9:
         raise RuntimeError("MiniMax H3 accepts at most 9 reference images.")
 
     if child_scene and ADULT_ONLY.search(prompt):
         raise RuntimeError("This scene includes a child, so adult or body-focused wording is not allowed in it.")
     drop = set(skip_loras)
+    def _is_turbo(node):
+        return "turbo_8step" in str(node.get("inputs", {}).get("lora_name", "")).lower()
+
     for nid, n in wf.items():
         if "lora" in n.get("class_type", "").lower():
-            # body-shape / adult LoRAs are never applied; scenes with a child get no LoRA at all
-            if child_scene or BODY_LORA.search(json.dumps(n.get("inputs", {}))):
+            if _is_turbo(n):
+                drop.discard(nid)  # Turbo and its eight-step sampler are a matched pair.
+            elif child_scene or BODY_LORA.search(json.dumps(n.get("inputs", {}))):
                 drop.add(nid)
     for nid in drop:
         node = wf.get(nid)
@@ -654,14 +777,27 @@ def build(wf, prompt, ref_images, seconds, first_frame=None, skip_loras=(), pref
         if isinstance(node["inputs"].get("clip"), list):
             _rewire(wf, [nid, 1], node["inputs"]["clip"], skip=(nid,))
 
-    for k in [k for k in ref if k.startswith(("ref_images.", "ref_videos.", "ref_video_audios.", "ref_audios."))]:
-        del ref[k]
-    for i, name in enumerate(ref_images):
-        nid = _free_id(wf, 9001 + i)
-        wf[nid] = {"class_type": "LoadImage", "inputs": {"image": name}, "_meta": {"title": f"Reference {i + 1}"}}
-        ref[f"ref_images.ref_image_{i}"] = [nid, 0]
+    if i2v:
+        start = first_frame or (ref_images[0] if ref_images else None)
+        for key in ("first_frame", "last_frame"):
+            ref.pop(key, None)
+        if start:
+            nid = _free_id(wf, 9001)
+            wf[nid] = {"class_type": "LoadImage", "inputs": {"image": start}, "_meta": {"title": "First frame"}}
+            ref["first_frame"] = [nid, 0]
+        if last_frame:
+            nid = _free_id(wf, 9002)
+            wf[nid] = {"class_type": "LoadImage", "inputs": {"image": last_frame}, "_meta": {"title": "Last frame"}}
+            ref["last_frame"] = [nid, 0]
+    else:
+        for k in [k for k in ref if k.startswith(("ref_images.", "ref_videos.", "ref_video_audios.", "ref_audios."))]:
+            del ref[k]
+        for i, name in enumerate(ref_images):
+            nid = _free_id(wf, 9001 + i)
+            wf[nid] = {"class_type": "LoadImage", "inputs": {"image": name}, "_meta": {"title": f"Reference {i + 1}"}}
+            ref[f"ref_images.ref_image_{i}"] = [nid, 0]
 
-    for i, name in enumerate(ref_audios[:3]):
+    for i, name in enumerate(ref_audios[:3] if not i2v else ()):
         nid = _free_id(wf, 9301 + i)
         wf[nid] = {"class_type": "LoadAudio", "inputs": {"audio": name}, "_meta": {"title": f"Voice sample {i + 1}"}}
         ref[f"ref_audios.ref_audio_{i}"] = [nid, 0]
@@ -678,11 +814,11 @@ def build(wf, prompt, ref_images, seconds, first_frame=None, skip_loras=(), pref
         ref["height"] = int(height)
 
     # remove guides saved inside the workflow: the app decides what gets pinned
-    for gid in find_nodes(wf, GUIDE_NODE):
+    for gid in find_nodes(wf, GUIDE_NODE) if not i2v else []:
         _rewire(wf, [gid, 0], wf[gid]["inputs"]["positive"], skip=(gid,))
         del wf[gid]
 
-    if first_frame:
+    if first_frame and not i2v:
         load_id = _free_id(wf, 9101)
         wf[load_id] = {"class_type": "LoadImage", "inputs": {"image": first_frame},
                        "_meta": {"title": "Last frame of previous clip"}}
@@ -693,7 +829,7 @@ def build(wf, prompt, ref_images, seconds, first_frame=None, skip_loras=(), pref
                                    "image": [load_id, 0], "frame_idx": 0},
                         "_meta": {"title": "Pin first frame"}}
 
-    if last_frame:  # pin the end of the clip to a known picture (the next scene's approved still)
+    if last_frame and not i2v:  # pin the end of the clip to a known picture (the next scene's approved still)
         load2 = _free_id(wf, 9102)
         wf[load2] = {"class_type": "LoadImage", "inputs": {"image": last_frame}, "_meta": {"title": "Next scene's still"}}
         prev_id = next((g for g in find_nodes(wf, GUIDE_NODE)), ref_id)
@@ -714,7 +850,7 @@ def build(wf, prompt, ref_images, seconds, first_frame=None, skip_loras=(), pref
             inp["filename_prefix"] = prefix
     graph = _prune(wf)
     if any(nid in graph and "lora" in graph[nid]["class_type"].lower() for nid in drop) or (
-            child_scene and any("lora" in n["class_type"].lower() for n in graph.values())):
+            child_scene and any("lora" in n["class_type"].lower() and not _is_turbo(n) for n in graph.values())):
         raise RuntimeError("A LoRA in this workflow can't be switched off automatically. Remove it in ComfyUI, "
                            "export the workflow again and upload it.")
     return graph

@@ -255,7 +255,7 @@ _FACE = {"left": "facing frame left", "right": "facing frame right", "camera": "
          "away": "turned away from the camera"}
 
 
-def text(proj, b, video=False):
+def text(proj, b, video=False, include_camera=True):
     """The staging as plain sentences for a prompt. Empty when nothing was planned for this beat."""
     parts = []
     layout = set_for(proj, b)
@@ -264,8 +264,8 @@ def text(proj, b, video=False):
     st = shot_text(b)
     if st:
         parts.append(f"Shot: {st}.")
-    if video and b.get("move"):
-        parts.append("Camera: static, locked off." if b["move"] == "static" else f"Camera movement: {b['move']}.")
+    if video and include_camera and b.get("move"):
+        parts.append("Camera: calm, steady framing with subtle natural stillness." if b["move"] == "static" else f"Camera movement: {b['move']}.")
     blk = b.get("blocking") or {}
     visible = {bn(c) for c in b.get("characters", []) or []}
     seen, off = [], []
@@ -284,13 +284,13 @@ def text(proj, b, video=False):
         parts.append("Positions in the frame: " + "; ".join(seen) + ".")
         if off:
             parts.append("Off screen: " + "; ".join(off) + ".")
-        parts.append("Keep every person on the same side of the frame as stated. Never mirror or swap them.")
+        parts.append("Keep consistent screen direction and left/right placement for the shot.")
     return " ".join(parts)
 
 
-def short_text(proj, b):
+def short_text(proj, b, include_camera=True):
     """A shorter version for video prompts: shot and positions, no layout."""
-    t = text(proj, b, video=True)
+    t = text(proj, b, video=True, include_camera=include_camera)
     layout = set_for(proj, b)
     return t.replace(f"The room's layout never changes: {layout.rstrip('. ')}. ", "") if layout else t
 

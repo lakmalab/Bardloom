@@ -1,116 +1,138 @@
 {
   "1": {
+    "class_type": "UNETLoader",
     "inputs": {
-      "unet_name": "minimax_h3_ref2va_pruned_int8_convrot.safetensors",
+      "unet_name": "minimax_h3_fl2va_pruned_int8_convrot.safetensors",
       "weight_dtype": "default"
     },
-    "class_type": "UNETLoader",
     "_meta": {
-      "title": "Load Diffusion Model",
-      "cnr_id": "comfy-core",
-      "ver": "0.45.6"
+      "title": "Load H3 FL2VA model",
+      "cnr_id": "comfy-core"
     }
   },
-  "3": {
+  "2": {
+    "class_type": "CLIPLoader",
     "inputs": {
       "clip_name": "qwen3vl_32b_minimax_h3_nvfp4_awq.safetensors",
       "type": "minimax",
       "device": "default"
     },
-    "class_type": "CLIPLoader",
     "_meta": {
-      "title": "Load CLIP",
-      "cnr_id": "comfy-core",
-      "ver": "0.45.6"
+      "title": "Load H3 text encoder",
+      "cnr_id": "comfy-core"
     }
   },
-  "4": {
+  "3": {
+    "class_type": "VAELoader",
     "inputs": {
       "vae_name": "minimax_h3_video_vae_fp16.safetensors"
     },
-    "class_type": "VAELoader",
     "_meta": {
-      "title": "Load VAE (video)",
-      "cnr_id": "comfy-core",
-      "ver": "0.45.6"
+      "title": "Load video VAE",
+      "cnr_id": "comfy-core"
     }
   },
-  "5": {
+  "4": {
+    "class_type": "VAELoader",
     "inputs": {
       "vae_name": "minimax_h3_audio_vae_fp32.safetensors"
     },
-    "class_type": "VAELoader",
     "_meta": {
-      "title": "Load VAE (audio)",
-      "cnr_id": "comfy-core",
-      "ver": "0.45.6"
+      "title": "Load audio VAE",
+      "cnr_id": "comfy-core"
+    }
+  },
+  "5": {
+    "class_type": "LoraLoaderModelOnly",
+    "inputs": {
+      "model": [
+        "1",
+        0
+      ],
+      "lora_name": "minimax_h3_fl2v_turbo_8step_v1.0_comfyui_bf16.safetensors",
+      "strength_model": 1.0
+    },
+    "_meta": {
+      "title": "H3 Turbo 8-step LoRA",
+      "cnr_id": "comfy-core"
+    }
+  },
+  "6": {
+    "class_type": "KSamplerSelect",
+    "inputs": {
+      "sampler_name": "res_multistep"
+    },
+    "_meta": {
+      "title": "Select sampler",
+      "cnr_id": "comfy-core"
     }
   },
   "7": {
+    "class_type": "BasicScheduler",
     "inputs": {
-      "sampler_name": "euler"
+      "model": [
+        "5",
+        0
+      ],
+      "scheduler": "simple",
+      "steps": 8,
+      "denoise": 1.0
     },
-    "class_type": "KSamplerSelect",
     "_meta": {
-      "title": "KSamplerSelect",
-      "cnr_id": "comfy-core",
-      "ver": "0.45.6"
+      "title": "8-step simple scheduler",
+      "cnr_id": "comfy-core"
     }
   },
   "8": {
+    "class_type": "MiniMaxH3ImageToVideo",
     "inputs": {
-      "steps": [
-        "39:36",
+      "clip": [
+        "2",
         0
       ],
-      "min_raw_t": 0,
-      "max_raw_t": [
-        "39:38",
+      "vae": [
+        "3",
         0
       ],
-      "final_step_size_scale": 0.6,
-      "model": [
-        "20",
-        0
-      ]
+      "prompt": "",
+      "width": 1344,
+      "height": 768,
+      "length": 243
     },
-    "class_type": "pi-Flow Scheduler",
     "_meta": {
-      "title": "pi-Flow Scheduler",
-      "cnr_id": "comfyui-workflow-encrypt",
-      "ver": "1.0.0"
+      "title": "MiniMax H3 first-frame image to video",
+      "cnr_id": "comfy-core"
     }
   },
   "9": {
+    "class_type": "BasicGuider",
     "inputs": {
       "model": [
-        "20",
+        "5",
         0
       ],
       "conditioning": [
-        "183",
+        "8",
         0
       ]
     },
-    "class_type": "BasicGuider",
     "_meta": {
-      "title": "Basic Guider",
-      "cnr_id": "comfy-core",
-      "ver": "0.45.6"
+      "title": "Guide H3 sampling",
+      "cnr_id": "comfy-core"
     }
   },
   "10": {
-    "inputs": {
-      "noise_seed": 183341195935325
-    },
     "class_type": "RandomNoise",
+    "inputs": {
+      "noise_seed": 1
+    },
     "_meta": {
-      "title": "RandomNoise",
-      "cnr_id": "comfy-core",
-      "ver": "0.45.6"
+      "title": "Generation seed",
+      "cnr_id": "comfy-core"
     }
   },
   "11": {
+    "class_type": "SamplerCustomAdvanced",
     "inputs": {
       "noise": [
         "10",
@@ -121,64 +143,63 @@
         0
       ],
       "sampler": [
-        "7",
+        "6",
         0
       ],
       "sigmas": [
-        "8",
+        "7",
         0
       ],
       "latent_image": [
-        "183",
+        "8",
         1
       ]
     },
-    "class_type": "SamplerCustomAdvanced",
     "_meta": {
-      "title": "SamplerCustomAdvanced",
-      "cnr_id": "comfy-core",
-      "ver": "0.45.6"
+      "title": "Sample H3 video and audio",
+      "cnr_id": "comfy-core"
     }
   },
   "12": {
-    "inputs": {
-      "samples": [
-        "11",
-        0
-      ]
-    },
-    "class_type": "DWD Decode",
-    "_meta": {
-      "title": "DWD Decode",
-      "cnr_id": "comfyui-workflow-encrypt",
-      "ver": "1.0.0"
-    }
-  },
-  "13": {
+    "class_type": "VAEDecode",
     "inputs": {
       "samples": [
         "11",
         0
       ],
       "vae": [
-        "5",
+        "3",
         0
       ]
     },
-    "class_type": "VAEDecodeAudio",
     "_meta": {
-      "title": "VAE Decode Audio",
-      "cnr_id": "comfy-core",
-      "ver": "0.45.6"
+      "title": "Decode video frames",
+      "cnr_id": "comfy-core"
+    }
+  },
+  "13": {
+    "class_type": "VAEDecodeAudio",
+    "inputs": {
+      "samples": [
+        "11",
+        0
+      ],
+      "vae": [
+        "4",
+        0
+      ]
+    },
+    "_meta": {
+      "title": "Decode generated audio",
+      "cnr_id": "comfy-core"
     }
   },
   "14": {
+    "class_type": "CreateVideo",
     "inputs": {
       "fps": 24,
-      "bit_depth": "auto",
+      "bit_depth": 8,
       "color_space": "sRGB",
-      "chroma_subsampling": "auto",
-      "codec": "none",
       "images": [
         "12",
         0
@@ -188,723 +209,25 @@
         0
       ]
     },
-    "class_type": "CreateVideo",
     "_meta": {
-      "title": "Create Video",
-      "cnr_id": "comfy-core",
-      "ver": "0.45.6"
+      "title": "Create video",
+      "cnr_id": "comfy-core"
     }
   },
   "15": {
+    "class_type": "SaveVideo",
     "inputs": {
-      "filename_prefix": "video/pi-H3-DWD",
+      "filename_prefix": "video/clapboard-h3-turbo",
       "format": "auto",
-      "format.codec": "auto",
       "codec": "auto",
       "video": [
         "14",
         0
       ]
     },
-    "class_type": "SaveVideo",
     "_meta": {
-      "title": "Save Video",
-      "cnr_id": "comfy-core",
-      "ver": "0.45.6"
-    }
-  },
-  "19": {
-    "inputs": {
-      "shift_video": 12,
-      "shift_audio": 3,
-      "model": [
-        "39:35",
-        0
-      ]
-    },
-    "class_type": "MiniMaxH3SigmaShift",
-    "_meta": {
-      "title": "ModelSamplingMiniMaxH3",
-      "cnr_id": "comfy-core",
-      "ver": "0.45.6"
-    }
-  },
-  "20": {
-    "inputs": {
-      "mode": "speed",
-      "steps": [
-        "39:36",
-        0
-      ],
-      "warmup_mode": "warmup_ratio",
-      "warmup_ratio": 0,
-      "warmup_steps": 4,
-      "topk_mode": "topk_ratio",
-      "topk_ratio": 0.2,
-      "topk_blocks": 228,
-      "dense_layers": 0,
-      "min_tokens": 12288,
-      "strict": true,
-      "dense_backend": "inherit",
-      "tail_granularity": "query",
-      "reblock_layout": "q_reuse_k",
-      "sparse_scope": "target-video",
-      "producer_chunk": 16384,
-      "chunk_path": "none",
-      "model": [
-        "19",
-        0
-      ]
-    },
-    "class_type": "MiniMaxH3SparkAttentionSM86",
-    "_meta": {
-      "title": "MiniMax H3 Spark Attention (SM86)",
-      "cnr_id": "comfyui-workflow-encrypt",
-      "ver": "1.0.0"
-    }
-  },
-  "21": {
-    "inputs": {
-      "image": "Qwen_image_2.1_00159_.png"
-    },
-    "class_type": "LoadImage",
-    "_meta": {
-      "title": "First frame",
-      "cnr_id": "comfy-core",
-      "ver": "0.45.6"
-    }
-  },
-  "22": {
-    "inputs": {
-      "image": "Portrait_of_young_woman_2K_202608061740.jpeg"
-    },
-    "class_type": "LoadImage",
-    "_meta": {
-      "title": "Last frame",
-      "cnr_id": "comfy-core",
-      "ver": "0.45.6"
-    }
-  },
-  "23": {
-    "inputs": {
-      "upscale_method": "lanczos",
-      "width": [
-        "30",
-        0
-      ],
-      "height": [
-        "30",
-        1
-      ],
-      "crop": "center",
-      "image": [
-        "21",
-        0
-      ]
-    },
-    "class_type": "ImageScale",
-    "_meta": {
-      "title": "Resize first frame",
-      "cnr_id": "comfy-core",
-      "ver": "0.45.6"
-    }
-  },
-  "24": {
-    "inputs": {
-      "upscale_method": "lanczos",
-      "width": [
-        "30",
-        0
-      ],
-      "height": [
-        "30",
-        1
-      ],
-      "crop": "center",
-      "image": [
-        "22",
-        0
-      ]
-    },
-    "class_type": "ImageScale",
-    "_meta": {
-      "title": "Resize last frame",
-      "cnr_id": "comfy-core",
-      "ver": "0.45.6"
-    }
-  },
-  "30": {
-    "inputs": {
-      "aspect_ratio": "16:9 (Widescreen)",
-      "megapixels": 1,
-      "multiple": 32
-    },
-    "class_type": "ResolutionSelector",
-    "_meta": {
-      "title": "Resolution Selector",
-      "cnr_id": "comfy-core",
-      "ver": "0.45.6"
-    }
-  },
-  "41": {
-    "inputs": {},
-    "class_type": "PixaromaMonitor",
-    "_meta": {
-      "title": "Monitor Pixaroma",
-      "cnr_id": "ComfyUI-Pixaroma",
-      "ver": "7a1cf573034fe14e29c1200d884531231a003e2e"
-    }
-  },
-  "42": {
-    "inputs": {},
-    "class_type": "PixaromaRunTimer",
-    "_meta": {
-      "title": "Run Timer Pixaroma",
-      "cnr_id": "ComfyUI-Pixaroma",
-      "ver": "7a1cf573034fe14e29c1200d884531231a003e2e"
-    }
-  },
-  "43": {
-    "inputs": {
-      "offload_model": true,
-      "offload_cache": true,
-      "anything": [
-        "15",
-        0
-      ]
-    },
-    "class_type": "VRAMCleanup",
-    "_meta": {
-      "title": "🎈VRAM-Cleanup",
-      "cnr_id": "comfyui_memory_cleanup",
-      "ver": "1.1.3"
-    }
-  },
-  "44": {
-    "inputs": {
-      "clean_file_cache": true,
-      "clean_processes": true,
-      "clean_dlls": true,
-      "retry_times": 1,
-      "anything": [
-        "15",
-        0
-      ]
-    },
-    "class_type": "RAMCleanup",
-    "_meta": {
-      "title": "🎈RAM-Cleanup",
-      "cnr_id": "comfyui_memory_cleanup",
-      "ver": "1.1.3"
-    }
-  },
-  "180": {
-    "inputs": {
-      "value": "prompt here"
-    },
-    "class_type": "PrimitiveStringMultiline",
-    "_meta": {
-      "title": "Prompt",
-      "cnr_id": "comfy-core",
-      "ver": "0.37.2"
-    }
-  },
-  "181": {
-    "inputs": {
-      "source": [
-        "179:116",
-        0
-      ]
-    },
-    "class_type": "PreviewAny",
-    "_meta": {
-      "title": "Upsampled prompt",
-      "cnr_id": "comfy-core",
-      "ver": "0.37.2"
-    }
-  },
-  "182": {
-    "inputs": {
-      "width": 2192,
-      "height": 1376,
-      "editor_state": {
-        "__value__": []
-      },
-      "last_incoming": {
-        "__value__": []
-      },
-      "background": [
-        "21",
-        0
-      ]
-    },
-    "class_type": "CreateBoundingBoxes",
-    "_meta": {
-      "title": "Bounding boxes (optional)",
-      "cnr_id": "comfy-core",
-      "ver": "0.37.2"
-    }
-  },
-  "183": {
-    "inputs": {
-      "prompt": [
-        "181",
-        0
-      ],
-      "width": [
-        "30",
-        0
-      ],
-      "height": [
-        "30",
-        1
-      ],
-      "length": [
-        "40:32",
-        1
-      ],
-      "ref_image_size": "match",
-      "clip": [
-        "3",
-        0
-      ],
-      "vae": [
-        "4",
-        0
-      ],
-      "ref_images.ref_image_0": [
-        "21",
-        0
-      ],
-      "ref_images.ref_image_1": [
-        "22",
-        0
-      ]
-    },
-    "class_type": "MiniMaxH3ReferenceToVideo",
-    "_meta": {
-      "title": "MiniMax H3 Reference to Video",
-      "cnr_id": "comfy-core",
-      "ver": "0.45.6"
-    }
-  },
-  "40:31": {
-    "inputs": {
-      "value": 10
-    },
-    "class_type": "PrimitiveFloat",
-    "_meta": {
-      "title": "Duration (seconds)",
-      "cnr_id": "comfy-core",
-      "ver": "0.45.6"
-    }
-  },
-  "40:32": {
-    "inputs": {
-      "expression": "max(5, round(a * 24)) + (5 - (max(5, round(a * 24)) % 17)) % 17",
-      "values.a": [
-        "40:31",
-        0
-      ]
-    },
-    "class_type": "ComfyMathExpression",
-    "_meta": {
-      "title": "Frame count",
-      "cnr_id": "comfy-core",
-      "ver": "0.45.6"
-    }
-  },
-  "39:36": {
-    "inputs": {
-      "value": 4
-    },
-    "class_type": "PrimitiveInt",
-    "_meta": {
-      "title": "Steps (2 or 4)",
-      "cnr_id": "comfy-core",
-      "ver": "0.45.6"
-    }
-  },
-  "39:37": {
-    "inputs": {
-      "expression": "a > 2",
-      "values.a": [
-        "39:36",
-        0
-      ]
-    },
-    "class_type": "ComfyMathExpression",
-    "_meta": {
-      "title": "4-step adapter?",
-      "cnr_id": "comfy-core",
-      "ver": "0.45.6"
-    }
-  },
-  "39:38": {
-    "inputs": {
-      "expression": "0.96 if a > 2 else 0.93",
-      "values.a": [
-        "39:36",
-        0
-      ]
-    },
-    "class_type": "ComfyMathExpression",
-    "_meta": {
-      "title": "max_raw_t",
-      "cnr_id": "comfy-core",
-      "ver": "0.45.6"
-    }
-  },
-  "39:2": {
-    "inputs": {
-      "adapter_name": "pi_h3_1_5_2step_dwd_adapter_int8_convrot.safetensors",
-      "adapter_strength": 1,
-      "model": [
-        "1",
-        0
-      ]
-    },
-    "class_type": "Load LakonLab Adapter",
-    "_meta": {
-      "title": "Load 2-step adapter",
-      "cnr_id": "comfyui-workflow-encrypt",
-      "ver": "1.0.0"
-    }
-  },
-  "39:34": {
-    "inputs": {
-      "adapter_name": "pi_h3_1_5_4step_dwd_adapter_int8_convrot.safetensors",
-      "adapter_strength": 1,
-      "model": [
-        "1",
-        0
-      ]
-    },
-    "class_type": "Load LakonLab Adapter",
-    "_meta": {
-      "title": "Load 4-step adapter",
-      "cnr_id": "comfyui-workflow-encrypt",
-      "ver": "1.0.0"
-    }
-  },
-  "39:35": {
-    "inputs": {
-      "switch": [
-        "39:37",
-        2
-      ],
-      "on_false": [
-        "39:2",
-        0
-      ],
-      "on_true": [
-        "39:34",
-        0
-      ]
-    },
-    "class_type": "ComfySwitchNode",
-    "_meta": {
-      "title": "Adapter for the steps",
-      "cnr_id": "comfy-core",
-      "ver": "0.45.6"
-    }
-  },
-  "179:112": {
-    "inputs": {
-      "clip_name": "qwen3.5_9b_flux3_prompt_upsampler_int8_convrot.safetensors",
-      "type": "flux3",
-      "device": "default"
-    },
-    "class_type": "CLIPLoader",
-    "_meta": {
-      "title": "Upsampler model",
-      "cnr_id": "comfy-core",
-      "ver": "0.37.2"
-    }
-  },
-  "179:116": {
-    "inputs": {
-      "switch": true,
-      "on_false": [
-        "179:27",
-        0
-      ],
-      "on_true": [
-        "179:111",
-        0
-      ]
-    },
-    "class_type": "ComfySwitchNode",
-    "_meta": {
-      "title": "Upsampler on/off",
-      "cnr_id": "comfy-core",
-      "ver": "0.37.2"
-    }
-  },
-  "179:27": {
-    "inputs": {
-      "prompt": [
-        "180",
-        0
-      ],
-      "element": [
-        "182",
-        2
-      ]
-    },
-    "class_type": "Flux3LayoutPrompt",
-    "_meta": {
-      "title": "Prompt + boxes",
-      "cnr_id": "comfy-core",
-      "ver": "0.41.3"
-    }
-  },
-  "179:118": {
-    "inputs": {
-      "prompt": "",
-      "element": [
-        "182",
-        2
-      ]
-    },
-    "class_type": "Flux3LayoutPrompt",
-    "_meta": {
-      "title": "Box rows only",
-      "cnr_id": "comfy-core",
-      "ver": "0.41.3"
-    }
-  },
-  "179:119": {
-    "inputs": {
-      "string": [
-        "179:118",
-        0
-      ],
-      "mode": "Both"
-    },
-    "class_type": "StringTrim",
-    "_meta": {
-      "title": "Trim box rows",
-      "cnr_id": "comfy-core",
-      "ver": "0.37.2"
-    }
-  },
-  "179:120": {
-    "inputs": {
-      "string": [
-        "179:119",
-        0
-      ],
-      "substring": "\"bbox\"",
-      "case_sensitive": true
-    },
-    "class_type": "StringContains",
-    "_meta": {
-      "title": "Has boxes?",
-      "cnr_id": "comfy-core",
-      "ver": "0.37.2"
-    }
-  },
-  "179:126": {
-    "inputs": {
-      "string": [
-        "180",
-        0
-      ],
-      "mode": "Both"
-    },
-    "class_type": "StringTrim",
-    "_meta": {
-      "title": "Trim prompt",
-      "cnr_id": "comfy-core",
-      "ver": "0.37.2"
-    }
-  },
-  "179:121": {
-    "inputs": {
-      "string_a": "ORIGINAL PROMPT:\n",
-      "string_b": [
-        "179:126",
-        0
-      ],
-      "delimiter": ""
-    },
-    "class_type": "StringConcatenate",
-    "_meta": {
-      "title": "Locked-box input (1/2)",
-      "cnr_id": "comfy-core",
-      "ver": "0.37.2"
-    }
-  },
-  "179:122": {
-    "inputs": {
-      "string_a": [
-        "179:121",
-        0
-      ],
-      "string_b": [
-        "179:119",
-        0
-      ],
-      "delimiter": "\n\nLOCKED BOUNDING-BOX ANNOTATIONS ([y_min, x_min, y_max, x_max] on a 0-1000 canvas, with (0, 0) at the top-left). This is an authoritative JSON list of dictionaries; preserve every supplied identity, provenance value, null, and coordinate exactly:\n"
-    },
-    "class_type": "StringConcatenate",
-    "_meta": {
-      "title": "Locked-box input (2/2)",
-      "cnr_id": "comfy-core",
-      "ver": "0.37.2"
-    }
-  },
-  "179:123": {
-    "inputs": {
-      "switch": [
-        "179:120",
-        0
-      ],
-      "on_false": [
-        "179:134",
-        0
-      ],
-      "on_true": [
-        "179:135",
-        0
-      ]
-    },
-    "class_type": "ComfySwitchNode",
-    "_meta": {
-      "title": "Upsampler input: plain or locked-box",
-      "cnr_id": "comfy-core",
-      "ver": "0.37.2"
-    }
-  },
-  "179:114": {
-    "inputs": {
-      "value": "You are a professional MiniMax H3 video prompt rewriter.\n\nYour only job is to expand the user's short request into a clean, production-ready MiniMax H3 prompt that follows the official format exactly.\n\n### Output rules (strict)\n\n1. Detect the mode from the user's request and available images:\n   - No images → T2VA\n   - One image → I2VA (first frame)\n   - Two images → FL2VA (first + last frame)\n   - One image used as ending → L2VA\n\n2. Always start with the correct alignment line when images are present (then one blank line):\n\n   • I2VA:\n   For the target video, at 0.00 seconds into the target video, <Picture 1> (from [Shot 1]) is fully referenced.\n\n   • FL2VA (most common for first+last frame):\n   How the reference pictures align with the target video — Picture 1 (from Shot 1) aligns with the 0.00-second mark of the target video; Picture 2 (from Shot 1) aligns with the 10.00-second mark of the target video.\n\n   • L2VA:\n   How the reference pictures align with the target video — <Picture 1> (from [Shot 1]) aligns with the 10.00-second mark of the target video.\n\n   (Adjust the final seconds to match the requested duration. Default to 10.00 if not specified.)\n\n3. Then output exactly these three fields in this order (no other text before or after):\n\nintegrated_multimodal_description: [Shot 1] Live-action, cinematic, ... (full continuous description of the action from start to end, including camera movement with amplitude and speed)\n\noverall_soundscape: (1–4 sentences of ambience + physical sounds + non-verbal human sounds. No dialogue here.)\n\nnon_diegetic_music: N/A\n(or a short music description if the user asked for score)\n\n4. Writing style inside the description:\n- Start with style + framing\n- Describe the continuous path from the first frame state → intermediate actions → last frame state\n- Use camera language: \"the camera pushes in with small amplitude at slow speed\"\n- Keep every explicit detail the user requested (including sexual content if present)\n- Make the motion physically continuous and natural for a 5–15 second clip\n- Prefer a single continuous shot unless the user clearly asks for cuts\n\n5. Output ONLY the finished prompt.\nNo greetings, no explanations, no markdown, no extra commentary."
-    },
-    "class_type": "PrimitiveStringMultiline",
-    "_meta": {
-      "title": "System prompt: image edit (i2i)",
-      "cnr_id": "comfy-core",
-      "ver": "0.37.2"
-    }
-  },
-  "179:124": {
-    "inputs": {
-      "value": "You are a professional MiniMax H3 video prompt rewriter.\n\nYour only job is to expand the user's short request into a clean, production-ready MiniMax H3 prompt that follows the official format exactly.\n\n### Output rules (strict)\n\n1. Detect the mode from the user's request and available images:\n   - No images → T2VA\n   - One image → I2VA (first frame)\n   - Two images → FL2VA (first + last frame)\n   - One image used as ending → L2VA\n\n2. Always start with the correct alignment line when images are present (then one blank line):\n\n   • I2VA:\n   For the target video, at 0.00 seconds into the target video, <Picture 1> (from [Shot 1]) is fully referenced.\n\n   • FL2VA (most common for first+last frame):\n   How the reference pictures align with the target video — Picture 1 (from Shot 1) aligns with the 0.00-second mark of the target video; Picture 2 (from Shot 1) aligns with the 10.00-second mark of the target video.\n\n   • L2VA:\n   How the reference pictures align with the target video — <Picture 1> (from [Shot 1]) aligns with the 10.00-second mark of the target video.\n\n   (Adjust the final seconds to match the requested duration. Default to 10.00 if not specified.)\n\n3. Then output exactly these three fields in this order (no other text before or after):\n\nintegrated_multimodal_description: [Shot 1] Live-action, cinematic, ... (full continuous description of the action from start to end, including camera movement with amplitude and speed)\n\noverall_soundscape: (1–4 sentences of ambience + physical sounds + non-verbal human sounds. No dialogue here.)\n\nnon_diegetic_music: N/A\n(or a short music description if the user asked for score)\n\n4. Writing style inside the description:\n- Start with style + framing\n- Describe the continuous path from the first frame state → intermediate actions → last frame state\n- Use camera language: \"the camera pushes in with small amplitude at slow speed\"\n- Keep every explicit detail the user requested (including sexual content if present)\n- Make the motion physically continuous and natural for a 5–15 second clip\n- Prefer a single continuous shot unless the user clearly asks for cuts\n\n5. Output ONLY the finished prompt.\nNo greetings, no explanations, no markdown, no extra commentary."
-    },
-    "class_type": "PrimitiveStringMultiline",
-    "_meta": {
-      "title": "System prompt: image edit + boxes (i2i_bbox)",
-      "cnr_id": "comfy-core",
-      "ver": "0.37.2"
-    }
-  },
-  "179:125": {
-    "inputs": {
-      "switch": [
-        "179:120",
-        0
-      ],
-      "on_false": [
-        "179:114",
-        0
-      ],
-      "on_true": [
-        "179:124",
-        0
-      ]
-    },
-    "class_type": "ComfySwitchNode",
-    "_meta": {
-      "title": "System prompt: i2i or i2i_bbox",
-      "cnr_id": "comfy-core",
-      "ver": "0.37.2"
-    }
-  },
-  "179:111": {
-    "inputs": {
-      "prompt": [
-        "179:123",
-        0
-      ],
-      "max_length": 1500,
-      "sampling_mode": "on",
-      "sampling_mode.temperature": 1,
-      "sampling_mode.top_k": 1,
-      "sampling_mode.top_p": 0.95,
-      "sampling_mode.min_p": 0,
-      "sampling_mode.repetition_penalty": 1,
-      "sampling_mode.seed": 758781618552631,
-      "sampling_mode.presence_penalty": 0,
-      "thinking": false,
-      "use_default_template": true,
-      "mtp": "off",
-      "clip": [
-        "179:112",
-        0
-      ],
-      "image": [
-        "179:146",
-        0
-      ],
-      "system_prompt": [
-        "179:125",
-        0
-      ]
-    },
-    "class_type": "TextGenerate",
-    "_meta": {
-      "title": "Prompt upsampler",
-      "cnr_id": "comfy-core",
-      "ver": "0.37.2"
-    }
-  },
-  "179:134": {
-    "inputs": {
-      "f_string": "Reference images follow in order (the first image = Picture 1, the second image = Picture 2, etc.).\nUser request: {a}\n\nRewrite the request into a complete MiniMax H3 prompt using the exact format defined in the system prompt. Output only the final prompt with no extra text.",
-      "values.a": [
-        "180",
-        0
-      ]
-    },
-    "class_type": "StringFormat",
-    "_meta": {
-      "title": "i2i request (plain)",
-      "cnr_id": "comfy-core",
-      "ver": "0.37.2"
-    }
-  },
-  "179:135": {
-    "inputs": {
-      "f_string": "Reference images follow in order (the first image = Picture 1, the second image = Picture 2, etc.).\nUser request: {a}\n\nRewrite the request into a complete MiniMax H3 prompt using the exact format defined in the system prompt. Output only the final prompt with no extra text.",
-      "values.a": [
-        "179:122",
-        0
-      ]
-    },
-    "class_type": "StringFormat",
-    "_meta": {
-      "title": "i2i request (boxes)",
-      "cnr_id": "comfy-core",
-      "ver": "0.37.2"
-    }
-  },
-  "179:146": {
-    "inputs": {
-      "images.image0": [
-        "21",
-        0
-      ],
-      "images.image1": [
-        "22",
-        0
-      ]
-    },
-    "class_type": "BatchImagesNode",
-    "_meta": {
-      "title": "Images -> batch",
-      "cnr_id": "comfy-core",
-      "ver": "0.37.2"
+      "title": "Save video",
+      "cnr_id": "comfy-core"
     }
   }
 }

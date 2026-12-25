@@ -83,7 +83,7 @@ def brief(proj, beat, names, follows, scene_text, style, who, canvas=""):
         if bp:
             rel.append(f"{t} is partially preserved: the face, facial structure, skin tone and hair from {src} remain, "
                        f"and the complete outfit from <Picture {bp}> (every garment, accessory, colour and shade, including "
-                       f"any dupatta, scarf or jacket) is worn exactly as shown, while pose and expression change as described below.")
+                       f"any scarf or jacket) is worn exactly as shown, while pose and expression change as described below.")
         else:
             rel.append(f"{t} is partially preserved: the face, facial structure, skin tone and hair from {src} remain, "
                        f"while pose, expression and clothing change as described below.")

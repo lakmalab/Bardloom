@@ -4,9 +4,9 @@ import subprocess
 
 import h3
 
-LANG_CODES = {"hindi": "hin", "english": "eng", "urdu": "urd", "bengali": "ben", "marathi": "mar", "tamil": "tam",
-              "telugu": "tel", "gujarati": "guj", "punjabi": "pan", "kannada": "kan", "malayalam": "mal", "spanish": "spa",
-              "french": "fre", "german": "ger", "arabic": "ara"}
+LANG_CODES = {"english": "eng", "spanish": "spa", "french": "fre", "german": "ger", "arabic": "ara",
+              "portuguese": "por", "italian": "ita", "dutch": "dut", "russian": "rus", "japanese": "jpn",
+              "korean": "kor", "chinese": "chi", "swedish": "swe", "polish": "pol", "turkish": "tur"}
 PACE = 3.5  # words a second, how fast H3 speaks
 
 

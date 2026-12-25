@@ -8,7 +8,7 @@ Your story -> beats -> dialogue -> stills -> MiniMax H3 clips (ComfyUI or fal.ai
 
 ## What it does
 - **Plans the film.** The writer reads your story and splits it into beats (scenes). In narrative mode it decides how many scenes the story needs; in timer mode you choose the length.
-- **Writes the dialogue** (Hindi by default, any language) and keeps each scene's speech to about 10 seconds, the most one video clip can carry. Longer exchanges are split into several scenes: the speaker, the reply, a cutaway.
+- **Writes the dialogue** (English by default, any language) and keeps each scene's speech to about 10 seconds, the most one video clip can carry. Longer exchanges are split into several scenes: the speaker, the reply, a cutaway.
 - **Keeps the cast consistent.** Add photos of your characters and places, at several ages if needed. Each scene picks the right ones. A group photo can stand in for several people at once, and a costume plan keeps every character's clothes the same until the story changes them.
 - **Makes the stills** with Qwen-Image 2.1, P-H3 or Ideogram. The writer writes each scene's image prompt in the format that model expects.
 - **Makes the video clips** with a MiniMax H3 workflow in ComfyUI, then joins them into one film.
@@ -70,7 +70,7 @@ The app keeps your projects, settings and API keys in a `data` folder: next to t
 
 Press **Save**, then **Test writer**. Do this before planning a film.
 
-The "Second pass" checkbox re-checks logic and Hindi. It is off by default because it roughly doubles writing time.
+The "Second pass" checkbox re-checks logic and dialogue. It is off by default because it roughly doubles writing time.
 
 ## Making a film
 1. **Story tab**: add a photo for every character and place. For a childhood photo use the same name and choose age
@@ -135,7 +135,7 @@ Open any scene and press **+ Shot after**. The new shot starts in the same place
 Every scene uses the film's default clip length (Story tab, "Seconds per video clip") unless you change it. Open a scene and choose **Clip length** (3 to 20 seconds) in the Script section; scenes you changed show a small "6 s" tag. The setting is used when that scene is rendered, in the film's total length, in the music timing, and for the dialogue check: the scene tells you how many seconds its dialogue needs, and "Split long dialogue" uses the scene's own length. Check which clip lengths your MiniMax workflow accepts; very long clips may not render as expected.
 
 ### Full-length outfit photos (v7i)
-A headshot gives the face; a full-length photo gives the clothes. On the Story tab, open **Headshot & scene references**, and under a person's photo choose the outfit letter (the same A, B, C as in the Costumes box) and press **+ Add** to upload a full-length photo wearing that outfit. When a scene uses that outfit, the photo is sent right after the face photo. The prompts tell the model which picture is the face and which is the outfit, and to copy every garment, colour, shade and accessory (a dupatta stays on if the photo shows it). If the written costume and the photo differ, the photo wins. A scene whose outfit has no photo still uses the written costume. If the workflow has too few picture slots, the outfit photos are dropped first, so the faces are always sent.
+A headshot gives the face; a full-length photo gives the clothes. On the Story tab, open **Headshot & scene references**, and under a person's photo choose the outfit letter (the same A, B, C as in the Costumes box) and press **+ Add** to upload a full-length photo wearing that outfit. When a scene uses that outfit, the photo is sent right after the face photo. The prompts tell the model which picture is the face and which is the outfit, and to copy every garment, colour, shade and accessory (a scarf stays on if the photo shows it). If the written costume and the photo differ, the photo wins. A scene whose outfit has no photo still uses the written costume. If the workflow has too few picture slots, the outfit photos are dropped first, so the faces are always sent.
 
 ### Costume plan switch (v7j)
 On the Story tab, under Costumes, untick **Let the writer plan the costumes when I plan the film**. The writer then invents no clothes: wardrobe and outfits stay empty, and the clothes come only from your photos (add full-length outfit photos under each person). You can still press "Let the writer decide the costumes" at any time.
@@ -186,7 +186,7 @@ Setup has a **Cloud rendering** card. Tick *Render video on fal.ai* to make the 
 - Tested against stand-in fal.ai and Ideogram services, not the live ones. If fal's file storage refuses an upload, the pictures are sent inside the request instead.
 
 ### Cleaner clip prompts (v7q)
-The film's style text may no longer name a character or say what anyone wears (a sentence that does is dropped, so "the red of Maya's saree" can't end up in every scene), and a clip's description loses "Cut to ..." sentences and "now wearing ..." changes, because one clip is one continuous shot. The writer is told the same.
+The film's style text may no longer name a character or say what anyone wears (a sentence that does is dropped, so "the red of Maya's clothing" can't end up in every scene), and a clip's description loses "Cut to ..." sentences and "now wearing ..." changes, because one clip is one continuous shot. The writer is told the same.
 
 ### Quality and finishing tools (v7r)
 - **What went wrong?** Open a scene with a clip, pick *Face drifted*, *Wrong outfit*, *Positions flipped* or *Extra speech* and press *Fix and render again*. Only that scene's prompt gets the matching correction (face and outfit also make it start fresh from the references instead of carrying on from the last frame; extra speech also leaves out the voice samples). The correction stays on the scene until you press *remove them*. A "Important:" prompt line is added, so a hand-edited prompt (prompt override) ignores it.

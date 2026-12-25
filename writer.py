@@ -222,7 +222,7 @@ def chat(llm, system, user, json_mode=True, notify=None, cancelled=None):
     if w == "ollama":
         o = llm["ollama"]
         ctx = int(o["num_ctx"])
-        est = int((len(system) + len(user)) / 2.5) + 300  # tokens the prompt takes (Hindi and other scripts take many)
+        est = int((len(system) + len(user)) / 2.5) + 300  # approximate prompt token count
         room = ctx - est
         if room < 1500:
             raise Truncated(f"Ollama's context size ({ctx:,}) is too small for this request (about {est:,} tokens just to read it). "
@@ -311,38 +311,225 @@ def fill(tpl, **kw):
     return tpl
 
 
-SYSTEM = ("You are a film director and a Hindi-cinema screenwriter preparing a short film for an AI video model. "
+SYSTEM = ("You are a film director and screenwriter preparing a short film for an AI video model. "
           "You follow the writer's story faithfully: keep their events, order, characters, ending and any dialogue "
-          "they wrote. Do not invent new plot turns. Reply with ONE valid JSON object and nothing else.")
+          "they wrote, while elevating visual storytelling, atmosphere, pacing, subtext and emotional resonance. "
+          "Do not change their plot turns or ending. Reply with ONE valid JSON object and nothing else.")
+
+SYSTEM_EXPAND = ("You are an award-winning screenwriter and film director turning a user's prompt, premise or short fable "
+                 "into a rich, deeply cinematic screenplay ready for video generation. Honor the user's core idea, "
+                 "characters, tone, visual style, ending and any explicit dialogue or notes — and build out the world, "
+                 "sensory atmosphere, character desire and flaw, escalating conflict, reversals, quiet breathing moments, "
+                 "subtext, recurring visual motifs and a lingering final image so it plays like a real movie, never a "
+                 "rushed summary. Reply with ONE valid JSON object and nothing else.")
+
+_SCREENPLAY_CUE = re.compile(r"(?m)^\s*(?:INT|EXT|INT/EXT|I/E)\.?\s+\S|^\s*FADE\s+(?:IN|OUT)|^\s*[A-Z][A-Z0-9 .'-]{1,24}\s*\([^)]+\)\s*$")
+_STYLE_NOTE_HINT = re.compile(r"\b(palette|aspect ratio|watermarks?|subtitles?|no text|avoid photorealism|3d rendering|"
+                              r"vector outlines|neon colors|linework|brush ?work|brush ?strokes?|brush painting|"
+                              r"rice paper|xuan|textures?|film grain|visuals should|lighting should|overall mood|"
+                              r"animation should|hand[- ]painted|hand[- ]drawn|2d animation|ink[- ]wash|watercolor|"
+                              r"negative space|glossy digital|anime aesthetics|excessive detail|synthetic ai|"
+                              r"color grading|calligraphy|illustrated with|muted mineral|charcoal and sumi|"
+                              r"flowing brush|subtle line variation|intentional compositions|overly smooth)\b", re.I)
+
+
+def story_word_count(theme):
+    """Approximate word count of the actual story inside `theme` (ignoring obvious visual-style paragraphs)."""
+    kept = []
+    for para in re.split(r"\n\s*\n", str(theme or "").strip()):
+        p = para.strip()
+        if not p:
+            continue
+        has_quote = '"' in p or "“" in p or "”" in p
+        if not has_quote and _STYLE_NOTE_HINT.search(p):
+            continue
+        kept.append(p)
+    body = "\n\n".join(kept) if kept else str(theme or "")
+    return len(re.findall(r"\S+", body))
+
+
+def should_expand(proj):
+    """True when the writer should develop/expand the prompt into a fuller cinematic screenplay."""
+    mode = str(proj.get("expand_story") or "auto").strip().lower()
+    if mode == "expand":
+        return True
+    if mode == "faithful":
+        return False
+    theme = str(proj.get("theme") or "")
+    if _SCREENPLAY_CUE.search(theme):
+        return False
+    return story_word_count(theme) < 400
+
+
+def system_for(proj):
+    return SYSTEM_EXPAND if should_expand(proj) else SYSTEM
+
+
+def _target_beats_for_treatment(proj):
+    clip = max(3, int(proj.get("clip_seconds") or 8))
+    if not proj.get("auto_length"):
+        total = max(6, round(int(proj.get("duration_sec") or 120) / clip))
+        return total, f"about {round(total * clip / 60, 1)} minutes ({total} clips of {clip}s)"
+    words = story_word_count(proj.get("theme"))
+    if words < 60:
+        n = 20
+    elif words < 200:
+        n = 24
+    else:
+        n = 28
+    return n, f"about {round(n * clip / 60, 1)} minutes ({n} clips of {clip}s — a rich, unhurried cinematic arc; adjust slightly if the story truly asks for more or fewer)"
+
+
+def treatment_to_text(treatment):
+    """Compact readable summary of a developed film treatment for downstream writer calls."""
+    if not isinstance(treatment, dict) or not treatment:
+        return ""
+    lines = []
+    if treatment.get("theme_question"):
+        lines.append(f"CORE THEME: {treatment['theme_question']}")
+    if treatment.get("opening_image"):
+        lines.append(f"OPENING IMAGE: {treatment['opening_image']}")
+    if treatment.get("closing_image"):
+        lines.append(f"CLOSING IMAGE: {treatment['closing_image']}")
+    motifs = treatment.get("visual_motifs") or []
+    if motifs:
+        lines.append("VISUAL MOTIFS (plant early, transform, pay off): " + "; ".join(str(m) for m in motifs[:4]))
+    if treatment.get("sound_arc"):
+        lines.append(f"SOUND ARC: {treatment['sound_arc']}")
+    chars = treatment.get("characters") or []
+    if chars:
+        lines.append("CHARACTER ARCS & VOICES:")
+        for c in chars[:8]:
+            if isinstance(c, dict) and c.get("name"):
+                bits = [f"{k}: {c[k]}" for k in ("want", "need", "arc", "voice") if c.get(k)]
+                lines.append(f"  - {c['name']}: " + " | ".join(bits))
+    acts = treatment.get("acts") or []
+    if acts:
+        lines.append("SEQUENCE ROADMAP:")
+        for a in acts[:6]:
+            if isinstance(a, dict):
+                head = str(a.get("act") or a.get("title") or "Sequence").strip()
+                seqs = a.get("sequences") or []
+                if seqs:
+                    lines.append(f"  {head}:")
+                    for s in seqs[:8]:
+                        if isinstance(s, dict):
+                            lines.append(f"    * {s.get('title', '')} ({s.get('location', '')}) — {s.get('turn', s.get('summary', ''))}")
+                        else:
+                            lines.append(f"    * {s}")
+                elif a.get("summary"):
+                    lines.append(f"  {head}: {a['summary']}")
+    return "\n".join(lines).strip()
+
+
+TREATMENT = """You are developing the user's idea into a deeply cinematic film treatment BEFORE breaking it into shots.
+
+USER'S IDEA / PROMPT (preserve its core premise, tone, characters, ending, any explicit dialogue and any style notes):
+@STORY@
+
+EXTRA NOTES: @NOTES@
+VISUAL STYLE FROM USER: @STYLE@
+DIALOGUE LANGUAGE: @LANG@
+TARGET RUNTIME: @TARGET@
+CAST PHOTOS (use these exact names when relevant):
+@CAST@
+
+YOUR JOB — TURN EVEN A SHORT IDEA INTO A REAL, MOVING MOVIE:
+1. Find the emotional truth underneath the premise ("theme_question"). What does this story really say about being human?
+2. Give every main character depth: what they visibly "want", what they secretly "need", their "arc" (how they change or
+   refuse to change), and their "voice" (cadence, restraint, vocabulary — so everyone sounds distinct).
+3. Invent concrete, filmable visual storytelling — NEVER abstract prose or filler:
+   - An unforgettable "opening_image" (atmosphere, scale, weather, light) that sets the world before a single word is spoken.
+   - 2-3 "visual_motifs" (recurring objects, gestures, weather, or light changes) that start one way in Act I and return
+     transformed in Act III.
+   - A "sound_arc" showing how sound evolves across the film (e.g. from noisy/chaotic to hushed stillness).
+   - A lingering "closing_image" that echoes the opening image with new emotional meaning.
+4. Build a rich 3-act sequence roadmap ("acts") paced to earn @TARGET@:
+   - Act I (Setup & Hook): ground us in the world with atmosphere, show the characters in action before the turn, inciting moment.
+   - Act II (Escalation & Reckoning): rising stakes, small telling moments, quiet breathing beats where nothing is said but
+     everything shifts, a false peak or deepening mystery, and the emotional low point before the reveal.
+   - Act III (Climax, Reveal & Aftermath): the turning truth, the emotional payoff, and 2-3 quiet beats to let it land.
+   Add rich, earned scenes, sensory details, silence, and transitions that serve the user's ending — never random unrelated
+   subplots and never repetitive padding.
+5. In "style_bible", distill the visual medium, palette, lighting, texture, era and mood in ONE paragraph. NEVER name a
+   character, NEVER mention clothes/garments, and NEVER use hype words (epic, cinematic, stunning, hyper-detailed, masterpiece).
+
+Return JSON:
+{
+  "title": "...",
+  "logline": "one compelling sentence",
+  "style_bible": "one English paragraph: medium, texture, colour palette, light, era, mood",
+  "theme_question": "one sentence on the human heart of the story",
+  "opening_image": "concrete visual description of the very first shot",
+  "closing_image": "concrete visual description of the very last shot",
+  "visual_motifs": ["motif 1 and how it changes", "motif 2 and how it changes"],
+  "sound_arc": "how the film's soundscape evolves from start to end",
+  "characters": [{"name": "...", "want": "...", "need": "...", "arc": "...", "voice": "..."}],
+  "acts": [
+    {"act": "Act I - Setup", "sequences": [{"title": "...", "location": "place, time of day", "turn": "what happens and what shifts emotionally (2 sentences)"}]},
+    {"act": "Act II - Escalation", "sequences": [...]},
+    {"act": "Act III - Climax & Aftermath", "sequences": [...]}
+  ]
+}"""
+
+
+def develop_story(llm, proj, notify=None, cancelled=None):
+    """Develop a short prompt or raw idea into a full cinematic film treatment before outlining beats."""
+    n, target = _target_beats_for_treatment(proj)
+    user = fill(TREATMENT,
+                STORY=proj["theme"],
+                NOTES=proj.get("notes") or "none",
+                STYLE=(proj.get("style_pref") or "").strip() or "none given — choose the medium and look that best suits this story",
+                LANG=proj.get("language") or "English",
+                TARGET=target,
+                CAST=cast_text(proj))
+    if notify:
+        notify(f"Developing a cinematic story treatment (target ~{n} scenes)...")
+    d = chat_json(llm, SYSTEM_EXPAND, user, "acts", notify, cancelled)
+    keep = ("title", "logline", "style_bible", "theme_question", "opening_image", "closing_image",
+            "visual_motifs", "sound_arc", "characters", "acts")
+    return {k: d.get(k) for k in keep if d.get(k)}
 
 
 TIMER_RUNTIME = ("RUNTIME: about @MIN@ minutes. Each beat becomes ONE video clip of @CLIP@ seconds. "
                  "Plan about @N@ beats (between @LO@ and @HI@).")
 TIMER_FIT = "Each beat is one moment that really fits in @CLIP@ seconds. Cover the whole story from start to ending."
-NARRATIVE_RUNTIME = ("NARRATIVE MODE: Analyze the provided script and extract the natural narrative beats. Do not force a "
-                     "specific number of scenes. Only create a new beat when there is a significant shift in emotion, a "
-                     "change in power, or a plot revelation. Focus on quality and subtext over quantity. Never pad the "
-                     "story with filler or repeated beats, and never cut real story to be short.")
-NARRATIVE_FIT = "Cover the whole story from start to ending, with exactly as many beats as it truly needs."
+NARRATIVE_RUNTIME = ("NARRATIVE MODE: Build the natural cinematic beats that let this story breathe, escalate, and land "
+                     "emotionally. Every beat must earn its place through a shift in emotion, atmosphere, power, tension, "
+                     "or visual discovery — never repetitive filler, and never a rushed jump over key emotional moments.")
+NARRATIVE_EXPAND_RUNTIME = ("CINEMATIC NARRATIVE MODE: Even if the original prompt was short, build a complete, unhurried, "
+                            "feature-quality short film following the FILM TREATMENT below — aiming for roughly @TARGET_N@ "
+                            "well-paced beats across all three acts so the world, atmosphere, tension, silences, and ending "
+                            "truly land.")
+NARRATIVE_FIT = "Cover the whole story from opening image through escalation and reckoning to a lingering final image."
 SPEECH_CAP = 10  # seconds of speech that one video clip can carry
 BEATRULES = """BEAT RULES (always):
-1. Do NOT map beats one to one onto the "Scene X" headings of the script. Decide the number of beats from:
-   narrative shift + dialogue duration -> final beat count. One script scene may become several beats, and a very small
-   scene may share a beat with its neighbour.
-2. Dialogue duration audit: a video clip can carry only about 8 to 10 seconds of speech (about 20 words of Hindi, 2 to 3
+1. Do NOT map beats one to one onto the "Scene X" headings or single sentences of the prompt. Think like a film editor:
+   one big dramatic moment becomes several living beats:
+   - Establishing atmosphere (wide, sensory, often silent — let us feel the place and weather before dialogue).
+   - Approach / anticipation (a small physical action, a pause, a shift in light).
+   - The spoken line or key action.
+   - The silent reaction / reverse shot (where the real emotion lives).
+   - A detail / motif cutaway (hands, an object, shifting light or water) to carry subtext and rhythm.
+2. Aim for roughly 30-40% silent visual beats (speech_seconds = 0): establishing frames, visual storytelling, transitions,
+   held glances, and emotional aftermath make a film feel genuinely cinematic rather than wall-to-wall talking.
+3. Dialogue duration audit: a video clip can carry only about 8 to 10 seconds of speech (about 20 words, 2 to 3
    short sentences). Check the spoken pacing of EVERY beat and put your estimate in "speech_seconds". If the lines of a
    beat would take more than 8 to 10 seconds to say naturally, split it into several beats.
-3. When you split long dialogue, change the picture instead of making a plain text cut:
+4. When you split long dialogue, change the picture instead of making a plain text cut:
    - Beat N: character A speaks (close-up or medium shot of A).
    - Beat N+1: character B reacts or answers (reverse shot).
    - Beat N+2 (when it helps): a cutaway or B-roll, a detail of an object or a reaction, to break up the flow.
    Say in each "summary" exactly which lines are spoken in that beat.
-4. Before you finalize the JSON, check that no single beat holds more than 2 to 3 short sentences of dialogue, so that it
+5. Plant the treatment's visual motifs early, transform them at the turning point, and let the final 2-3 beats hold the
+   emotional aftermath and closing image (never rush to a hard stop right after the final spoken line).
+6. Before you finalize the JSON, check that no single beat holds more than 2 to 3 short sentences of dialogue, so that it
    fits the 10-second video window."""
 
-OUTLINE = """THE STORY (follow it faithfully):
+OUTLINE = """THE ORIGINAL IDEA / STORY:
 @STORY@
 
+@TREATMENT@
 EXTRA NOTES: @NOTES@
 VISUAL STYLE FROM THE WRITER OF THE STORY: @STYLE@
 CAST PHOTOS (use these exact names; one line per photo, a person may have several ages):
@@ -353,12 +540,13 @@ CAST PHOTOS (use these exact names; one line per photo, a person may have severa
 
 @BEATRULES@
 
-STYLE RULES: choose the look that best suits THIS story (palette, light, lens feel, era, mood) and write it in "style_bible".
-If the writer of the story gave a visual style, keep their choices and only expand them. Keep it consistent with calm,
-mostly static camera work: people and setting in focus at natural size; no extreme close-ups, heavy bokeh or exaggerated
-skin texture unless a scene truly needs one. Never put camera moves or "cinematic / epic / stunning" words in the style.
+STYLE RULES: choose the look and medium that best suits THIS story (live-action, 2D hand-drawn, ink-wash, watercolor,
+stop-motion, etc., plus palette, light, texture, era and mood) and write it in "style_bible". If the writer of the story
+gave a visual style, keep their choices faithfully and only distill them. Favor grounded, organic visuals with clear,
+readable silhouettes and natural depth; no extreme close-ups, heavy bokeh or exaggerated skin texture unless a scene truly
+needs one. Never put camera moves or "cinematic / epic / stunning / hyper-detailed" words in the style.
 The style describes the look only. Never name a character in it and never mention clothes, garments or what anyone wears
-(it is added to every clip, so one sentence about "the red of Maya's saree" would put that saree into every scene).
+(it is added to every clip, so one sentence about "the red of Maya's clothing" would put that detail into every scene).
 Every beat is ONE continuous clip: never write "Cut to", "Smash cut" or "now wearing" inside a beat. A change of place,
 time, angle or clothes is a new beat.
 @FIT@
@@ -380,7 +568,7 @@ Return JSON:
  "done": true,
  "beats": [{
    "title": "...",
-   "summary": "2-3 sentences: what happens, and which spoken lines belong to this beat",
+   "summary": "2-3 sentences: concrete visual action, emotional shift, and which spoken lines (if any) belong to this beat",
    "speech_seconds": "your estimate of how many seconds the spoken lines in this beat take, as a number (0 if silent)",
    "link": "new_shot or continue",
    "characters": ["cast names visible in this beat"],
@@ -402,6 +590,7 @@ STYLE: @STYLE@
 THE ORIGINAL STORY:
 @STORY@
 
+@TREATMENT@
 LEAD CAST (use these exact names):
 @CAST@
 
@@ -411,19 +600,36 @@ WHOLE OUTLINE:
 DIALOGUE ALREADY WRITTEN JUST BEFORE THIS PART:
 @PREV@
 
+USER'S REWRITE REQUEST (follow this while keeping the story and established facts consistent):
+@EXTRA@
+
 Write the scripts for beats @FIRST@ to @LAST@ only. Their details and scene cards:
 @BEATS@
 
 DIALOGUE RULES (language: @LANG@):
-- Natural spoken @LANG@, as people really talk. Hindi must be in Devanagari. Correct gender and number agreement.
-- At most 2-3 short sentences and at most @WORDS@ words in total per beat: it must be spoken in under 10 seconds. Silence is allowed (empty list).
+- Natural spoken @LANG@, as people really talk. Use the appropriate writing system and grammar for the chosen language.
+- Subtext over exposition: characters rarely state exactly what they feel or announce the moral. Let them speak around
+  it, deflect, answer sideways, use concrete details, or hold a loaded pause. Keep each character's distinct voice/cadence.
+- At most 2-3 short sentences and at most @WORDS@ words in total per beat: it must be spoken in under 10 seconds. Silence
+  is powerful — when a beat is visual/atmospheric or a reaction hold, leave "dialogue" empty.
 - If the story has more speech than that for this beat, write only the part that belongs to this beat (see its summary); the other lines belong to the neighbouring beats.
-- Do not state the emotion; show it through the key object, a pause or a small action.
 - Every reply must respond to the line before it. Keep "tum / aap / tu" consistent between two people.
 
 DESCRIPTION RULES (English):
-- "action": 60-120 words, present tense, only what can be seen in @CLIP@ seconds, consistent with the scene card
-  positions. Refer to leads by their exact names. Do not put dialogue here.
+- "action": 50-95 words, present tense, focused on ONE clear physical arc that plays smoothly in @CLIP@ seconds.
+  Write cinematic, sensory storytelling with concrete light, shadow, texture, weather and foreground/background depth.
+  Write organic, lived-in motion so the video feels natural rather than stiff or AI-generated: include subtle weight
+  shifts, breathing, blinks, looking before turning/speaking, anticipation before bigger moves, natural follow-through
+  in hair/fabric, and gentle ambient life (wind, drifting dust, water ripples, flickering light).
+- Show emotion through behavior, distance, eyes, and the key object — never name abstract feelings like "he feels sad".
+- Avoid static mannequin wording ("stands still", "maintains a quiet posture", "holds a pose"). Even during a pause or
+  silence, show living micro-motion (a slow exhale, fingers tightening, shoulders easing, gaze drifting).
+- Consistent with the scene card positions, and never put dialogue quotes or spoken words inside "action" (speech lives
+  only in "dialogue", so lines are never spoken twice). Refer to leads by their exact names.
+- "camera": describe one smooth, motivated camera feel matching the emotion (gentle organic drift, slow push-in, calm
+  breathing frame, subtle tracking/pan). Avoid writing "locked-off, no movement" in every shot.
+- "sound": layered cinema sound design — one foreground physical sound, one distant atmospheric layer, and deliberate
+  quiet/negative space when emotion peaks. Evolve the ambience with the film's sound arc (never generic filler).
 - Each person is the age given in the beat's "ages"; looks, behaviour and speech must match that age. A beat with a
   child or teen stays strictly age-appropriate: no romantic, sexual or body-focused content.
 - For a "continue" beat, start from exactly where the previous beat ends: same positions, clothes and light.
@@ -438,16 +644,17 @@ Return JSON:
   "action": "...",
   "camera": "one camera movement with its speed, or a still camera",
   "dialogue": [{"speaker": "exact name", "delivery": "short English acting note", "line": "..."}],
-  "sound": "ambience and physical sounds only, one or two sentences",
+  "sound": "layered ambience, physical foley, and emotional silence — one or two sentences",
   "image_prompt": "@IMGSPEC@"
 }]}"""
 
-REVIEW = """You are the script supervisor. Check these beats of the film "@TITLE@" and fix ONLY real problems:
+REVIEW = """You are the script supervisor and story editor. Check these beats of the film "@TITLE@" and fix ONLY real problems:
 1. Positions: nobody is somewhere that contradicts the scene card (for example, a person on the platform looking out of the train).
-2. Each spoken line answers the one before and fits what just happened.
+2. Each spoken line answers the one before, fits what just happened, and carries subtext rather than stiff exposition.
 3. @LANG@ grammar, gender and number agreement, consistent form of "you", natural spoken wording.
 4. At most 2-3 short sentences and @WORDS@ words per beat (under 10 seconds of speech).
 5. "continue" beats start where the previous beat ended.
+6. Replace flat summary sentences or stiff mannequin poses ("stands still", "holds a pose") with living visual action and micro-motion.
 
 STORY:
 @STORY@
@@ -466,7 +673,7 @@ IMAGE_MODEL = "qwen"  # "qwen", "ph3" or "ideogram"; app.py sets this before eac
 IDEOGRAM_BOXES = False  # True: the writer also gives a bbox for each element (Setup tick box)
 ORIENT = "widescreen 16:9 landscape"
 HYPE_NOTE = ("Do not use these words anywhere: stunning, epic, cinematic, vibrant, hyper-detailed, 8k, masterpiece, "
-             "breathtaking. Plain, concrete photographic language works best.")
+             "breathtaking. Plain, concrete visual language matching the film's medium works best.")
 BOXES_ON = ("Give every \"obj\" element a \"bbox\": [y_min, x_min, y_max, x_max], four whole numbers from 0 to 1000, Y first, "
             "[0, 0] is the top-left corner (for example a person standing in the left third: [150, 60, 950, 380]). "
             "People must not overlap by more than a little.")
@@ -496,9 +703,11 @@ IMGRULES = {
     "qwen": """IMAGE PROMPT RULES: for every visible person write their clothes exactly as given in the beat's "wardrobe" (same
 garments, same colours), never different ones.""",
     "ph3": """IMAGE PROMPT RULES (the "image_prompt" goes to the P-H3 image model, composed for @ORIENT@):
-- Open with ONE sentence naming what the picture is, for example "A candid 35mm photograph of ..." with the shot size
-  and viewpoint. Then ONE scene: the people caught in a single moment, a few concrete objects, and the light with its
-  source and direction (for example "low golden sunlight from the left").
+- Open with ONE sentence naming what the picture is and its medium, matching the film's STYLE (for example "A hand-drawn 2D
+  ink-wash frame of ..." or "A watercolor illustration of ..." for animation, or "A candid 35mm photograph of ..." for
+  live-action; never call an animated film a photograph) with the shot size and viewpoint. Then ONE scene: the people
+  caught in a natural, mid-breath moment (never a stiff posed look), a few concrete objects, and the light with its source
+  and direction (for example "low golden sunlight from the left").
 - Describe the final picture as it looks, never as an editing command. Stop once the picture is fully described.
 - Use each person's exact cast name. The app links each name to their reference photo, so do NOT describe faces or
   features that the photo already shows. Do describe hair only if the story changes it, clothes (from the beat's
@@ -658,7 +867,7 @@ def costume_block(proj):
 
 
 def compose_wardrobe(costumes, outfits):
-    """'Maya: orange kurta; Raj: grey t-shirt' from {"Maya": "A", "Raj": "A"}, in the list's own words."""
+    """'Maya: blue denim jacket; Raj: grey t-shirt' from {"Maya": "A", "Raj": "A"}, in the list's own words."""
     parts = []
     index = {base_name(k): v for k, v in (costumes or {}).items()}
     for who, letter in (outfits or {}).items():
@@ -723,8 +932,10 @@ def assign_outfits(llm, proj, indexes, notify=None, cancelled=None):
     return out
 
 
-def _runtime(narrative, **kw):
+def _runtime(narrative, expand=False, target_n=0, **kw):
     if narrative:
+        if expand and target_n:
+            return fill(NARRATIVE_EXPAND_RUNTIME, TARGET_N=target_n), NARRATIVE_FIT
         return NARRATIVE_RUNTIME, NARRATIVE_FIT
     return fill(TIMER_RUNTIME, **kw), fill(TIMER_FIT, **kw)
 
@@ -736,16 +947,23 @@ def _beat_list(items):
 def outline(llm, proj, notify=None, cancelled=None):
     """Plan the beats.
 
-    Narrative mode (proj["auto_length"]): the writer decides how many beats the story needs. Target minutes and seconds
-    per clip are NOT part of the prompt. The plan is asked for in rounds until the writer says the story is done.
-    Timer mode: the old quota, in chunks for long films (one huge reply gets cut off).
+    Narrative mode (proj["auto_length"]): the writer decides how many beats the story needs. When expanding a short
+    idea (and/or using a developed treatment), it aims for a full multi-act cinematic arc rather than a rushed summary.
+    Timer mode: follows the requested runtime, inventing rich scenes/moments when expanding.
     """
     clip = max(3, int(proj["clip_seconds"]))
     narrative = bool(proj.get("auto_length"))
+    expand = should_expand(proj)
+    sys_prompt = SYSTEM_EXPAND if expand else SYSTEM
+    treatment_txt = treatment_to_text(proj.get("treatment"))
+    treat_block = (f"FILM TREATMENT (follow its emotional arc, visual motifs, sound arc, character voices and sequences):\n"
+                   f"{treatment_txt}\n") if treatment_txt else ""
+    target_n, _ = _target_beats_for_treatment(proj)
     size = CHUNK.get(llm.get("writer"), 12)
-    base = dict(STORY=proj["theme"], NOTES=proj.get("notes") or "none",
-                STYLE=(proj.get("style_pref") or "").strip() or "none given - you choose what suits this story",
-                CAST=cast_text(proj), BEATRULES=BEATRULES, COSTUMES=costume_block(proj))
+    style_val = (proj.get("style_pref") or (proj.get("treatment") or {}).get("style_bible") or "").strip() \
+        or "none given - you choose what suits this story"
+    base = dict(STORY=proj["theme"], TREATMENT=treat_block, NOTES=proj.get("notes") or "none",
+                STYLE=style_val, CAST=cast_text(proj), BEATRULES=BEATRULES, COSTUMES=costume_block(proj))
     if narrative:
         beats, head, rounds = [], {}, 0
         while rounds < 15:
@@ -753,21 +971,23 @@ def outline(llm, proj, notify=None, cancelled=None):
                 break
             rounds += 1
             a = len(beats) + 1
-            runtime, fit = _runtime(True)
+            runtime, fit = _runtime(True, expand=expand, target_n=target_n)
             if a == 1:
-                part = ("Write the beats of the whole story. If the story needs more than %d beats, write the first %d "
-                        'and set "done": false; the next call will continue. Set "done": true only when the last beat '
-                        "is the story's ending." % (size, size))
+                goal = (f"Aim for roughly {target_n} rich, well-paced beats across all acts. " if expand else "")
+                part = (f"{goal}Write the beats of the story in order. If it needs more than {size} beats, write the "
+                        f'first {size} and set "done": false; the next call will continue. Set "done": true only when '
+                        "the last beat is the film's lingering closing image.")
             else:
                 done = "\n".join(f"{k + 1}. {x.get('title', '')}: {x.get('summary', '')}" + (f" [outfits {x['outfits']}]" if x.get("outfits") else "") for k, x in enumerate(beats))
                 part = (f"The beats planned so far:\n{done}\n\nContinue straight after beat {a - 1}: write the next beats "
-                        f"(up to {size}), numbered from {a}. Do not repeat anything. Set \"done\": true when your last beat "
-                        'is the ending of the story, otherwise false. Return only {"done": ..., "beats": [...]}.')
+                        f"(up to {size}), numbered from {a}. Do not repeat anything. Follow the treatment/story through its "
+                        f'remaining acts. Set "done": true only when your last beat is the lingering closing image of the film, '
+                        'otherwise false. Return only {"done": ..., "beats": [...]}.')
             if notify:
                 notify("Reading the story and finding its beats..." if a == 1 else f"Finding the next beats (after {a - 1})...")
             user = fill(OUTLINE, RUNTIME=runtime, FIT=fit, PART=part, **base)
             try:
-                d = chat_json(llm, SYSTEM, user, "beats", notify, cancelled)
+                d = chat_json(llm, sys_prompt, user, "beats", notify, cancelled)
             except Truncated:
                 if size <= 3:
                     raise
@@ -778,7 +998,8 @@ def outline(llm, proj, notify=None, cancelled=None):
                 continue
             got = _beat_list(d.get("beats", []))
             if a == 1:
-                head = {k: d.get(k, "") for k in ("title", "logline", "style_bible")}
+                tr = proj.get("treatment") or {}
+                head = {k: (d.get(k) or tr.get(k) or "") for k in ("title", "logline", "style_bible")}
             if not got:
                 break
             beats += got
@@ -791,7 +1012,11 @@ def outline(llm, proj, notify=None, cancelled=None):
     if total <= size + 3:
         runtime, fit = _runtime(False, N=total, LO=max(2, round(total * 0.8)), HI=max(3, round(total * 1.2)), **vals)
         try:
-            d = chat_json(llm, SYSTEM, fill(OUTLINE, RUNTIME=runtime, FIT=fit, PART="", **base), "beats", notify, cancelled)
+            d = chat_json(llm, sys_prompt, fill(OUTLINE, RUNTIME=runtime, FIT=fit, PART="", **base), "beats", notify, cancelled)
+            tr = proj.get("treatment") or {}
+            for k in ("title", "logline", "style_bible"):
+                if not d.get(k) and tr.get(k):
+                    d[k] = tr[k]
             return split_long_speech(llm, d, notify, cancelled)
         except Truncated:
             if size <= 3:
@@ -815,12 +1040,12 @@ def outline(llm, proj, notify=None, cancelled=None):
                 f"The story runs from the start (0%) to its ending (100%). Beats {a}-{b} cover roughly "
                 f"{round((a - 1) / total * 100)}% to {round(b / total * 100)}% of it, so pace the story to land there. "
                 + ("Beat 1 is the opening. " if a == 1 else f"Continue straight after the beats already planned:\n{done}\n")
-                + (f"Beat {total} must be the ending of the story. " if b >= total else
+                + (f"Beat {total} must be the lingering closing image of the film. " if b >= total else
                    "Do not wrap the story up yet: it carries on after these beats. ")
                 + ("" if a == 1 else 'Return only {"beats": [...]} with the same fields (no title / logline / style_bible).'))
         runtime, fit = _runtime(False, N=m, LO=m, HI=m, **vals)
         try:
-            d = chat_json(llm, SYSTEM, fill(OUTLINE, RUNTIME=runtime, FIT=fit, PART=part, **base), "beats", notify, cancelled)
+            d = chat_json(llm, sys_prompt, fill(OUTLINE, RUNTIME=runtime, FIT=fit, PART=part, **base), "beats", notify, cancelled)
         except Truncated:
             if size <= 3:
                 raise
@@ -828,7 +1053,8 @@ def outline(llm, proj, notify=None, cancelled=None):
             continue
         got = _beat_list(d.get("beats", []))
         if a == 1:
-            head = {k: d.get(k, "") for k in ("title", "logline", "style_bible")}
+            tr = proj.get("treatment") or {}
+            head = {k: (d.get(k) or tr.get(k) or "") for k in ("title", "logline", "style_bible")}
         if not got:
             tries += 1
             continue
@@ -919,8 +1145,8 @@ RULES (the 180-degree rule):
   the key object. Do not use close-ups everywhere.
 - Angles: "eye level" unless a power shift or a feeling needs "low angle" or "high angle".
 - Camera movement ("move", exactly one of: static | push in | pull out | pan left | pan right | tilt up | tilt down | tracking |
-  handheld | crane up | orbit): "static" for most dialogue, a slow "push in" toward an emotional moment, "tracking" when a person
-  walks, "handheld" for panic. Do not move the camera in every shot.
+  handheld | crane up | orbit): "static" for grounded dialogue, a slow "push in" toward an emotional shift, "tracking" when a person
+  walks, "handheld" for tension or intimacy. Mix still frames with subtle motivated movement so the film feels alive.
 - Shot type ("shot_type", exactly one of: single | two-shot | group | over-the-shoulder | point of view | insert): how many
   people are in the frame and how it is framed.
 
@@ -984,7 +1210,8 @@ RULES:
 - Choose from what is written: a confession gets a slow push in on the speaker, an argument cuts between singles, a walk gets
   tracking, a key object gets an insert, a new place opens on an establishing wide.
 - Keep the 180-degree rule: people stay on the sides of the frame given in "staging".
-- Vary the sizes: never three shots in a row with the same size. Do not move the camera in every shot; most dialogue is static.
+- Vary the sizes: never three shots in a row with the same size. Mix calm static frames with subtle motivated moves
+  (gentle push-in, slight tracking, soft pan) so the edit feels alive rather than frozen.
 - A shot with two people talking to each other is a two-shot, over-the-shoulder or a single, never a close-up of nobody.
 
 SHOTS BEFORE AND AFTER THIS GROUP (already decided or still to come, for context only):
@@ -1054,7 +1281,7 @@ def translate_lines(llm, proj, lines, language, notify=None, cancelled=None):
         part = lines[k:k + 30]
         if notify:
             notify(f"Translating subtitles into {language} ({min(len(lines), k + 30)}/{len(lines)})")
-        user = (f'Translate each numbered line of film dialogue from {proj.get("language") or "Hindi"} into natural, short '
+        user = (f'Translate each numbered line of film dialogue from {proj.get("language") or "English"} into natural, short '
                 f'{language} subtitles. Keep names. One output line per input line, same order, no notes.\n\n'
                 + "\n".join(f"{i + 1}. {t}" for i, t in enumerate(part))
                 + '\n\nReturn JSON: {"lines": ["...", "..."]}')
@@ -1211,18 +1438,24 @@ def _beat_brief(proj, i):
             **({"staging": staging.text(proj, b)} if b.get("blocking") or b.get("shot_size") else {})}
 
 
-def write_batch(llm, proj, indexes, notify=None, cancelled=None):
+def write_batch(llm, proj, indexes, notify=None, cancelled=None, extra_instruction=""):
     """Write (and review) the scripts for the given beat indexes. Returns {index: fields}."""
     beats = proj["beats"]
     clip = int(proj["clip_seconds"])
     words = max(6, round(min(clip, SPEECH_CAP) * 2))  # a clip carries at most 10 s of speech
     first = indexes[0]
-    prev = "\n".join(f"Beat {k + 1}: {beats[k].get('dialogue') or '(silent)'}\n  ends: {beats[k].get('action', '')[-300:]}"
-                     for k in range(max(0, first - 2), first)) or "(this is the opening)"
+    sys_prompt = system_for(proj)
+    treatment_txt = treatment_to_text(proj.get("treatment"))
+    treat_block = (f"FILM TREATMENT (stay faithful to its theme, character voices, motifs and sound arc):\n{treatment_txt}\n") \
+        if treatment_txt else ""
+    prev = "\n".join(
+        f"Beat {k + 1} [{beats[k].get('title', '')}]: {beats[k].get('dialogue') or '(silent)'}\n"
+        f"  emotion: {(beats[k].get('scene_card') or {}).get('emotion', '')} | ends: {beats[k].get('action', '')[-320:]}"
+        for k in range(max(0, first - 3), first)) or "(this is the opening)"
     common = dict(TITLE=proj["title"], LOGLINE=proj["logline"], STYLE=proj["style_bible"], STORY=proj["theme"],
-                  CAST=cast_text(proj), LANG=proj["language"], WORDS=words, CLIP=clip,
+                  TREATMENT=treat_block, CAST=cast_text(proj), LANG=proj["language"], WORDS=words, CLIP=clip,
                   IMGSPEC=IMGSPEC.get(IMAGE_MODEL, IMGSPEC["qwen"]),
-                  IMGRULES=img_rules())
+                  IMGRULES=img_rules(), EXTRA=extra_instruction.strip() or "(none)")
     user = fill(WRITE, OUTLINE="\n".join(f"{k + 1}. [{b.get('link')}] {b['title']}: {b['summary']}"
                                          for k, b in enumerate(beats)),
                 PREV=prev, FIRST=first + 1, LAST=indexes[-1] + 1,
@@ -1239,7 +1472,7 @@ def write_batch(llm, proj, indexes, notify=None, cancelled=None):
                 out[n] = item
         return out
 
-    draft = by_number(chat_json(llm, SYSTEM, user, "beats", notify, cancelled))
+    draft = by_number(chat_json(llm, sys_prompt, user, "beats", notify, cancelled))
     missing = [i + 1 for i in indexes if not str(draft.get(i, {}).get("action", "")).strip()]
     if missing:
         raise RuntimeError(f"The writer skipped scene(s) {missing}. Press 'Write missing scripts' to try again.")
@@ -1249,7 +1482,7 @@ def write_batch(llm, proj, indexes, notify=None, cancelled=None):
             notify(f"Checking logic and {proj['language']} for scenes {first + 1}-{indexes[-1] + 1}...")
         packed = [{**_beat_brief(proj, i), **{k: v for k, v in draft[i].items() if k != "n"}} for i in indexes]
         try:
-            checked = by_number(chat_json(llm, SYSTEM, fill(
+            checked = by_number(chat_json(llm, sys_prompt, fill(
                 REVIEW, BEATS=json.dumps(packed, ensure_ascii=False, indent=1), **common),
                 "beats", notify, cancelled))
             for i, item in checked.items():
@@ -1360,7 +1593,7 @@ HOW TO PLAN
   instrument. When people talk, the music stays soft and sparse so the voice can be heard.
 - Give the film one musical identity: reuse a small set of instruments and one simple motif across cues, changing only
   the intensity, so that it sounds like one score. Choose instruments and style that suit this story, its place and its
-  era (for an Indian story, bansuri, sitar, tabla, harmonium, tanpura or strings may suit; do not force them).
+  era (choose instruments that fit the story setting and period; do not force them).
 - No vocals, no lyrics, no hype words (epic, stunning, cinematic masterpiece).
 
 FIELDS FOR EACH CUE
@@ -1463,8 +1696,9 @@ RULES
 - Change the picture from one beat to the next: the speaker in close-up or medium shot, then the reverse shot of the person who
   listens or answers, and now and then a cutaway to a detail (an object, a hand, a glass, a reaction). Never repeat the same frame.
 - The same place, time of day, light and clothes as the original in every beat. Nobody new appears.
-- "action": 40-90 words, present tense, only what can be seen in about 8 seconds, ending on the moment of the last line. Do not
-  write the dialogue in it. "camera": a calm, mostly static shot with a motivated slow move at most.
+- "action": 40-85 words, present tense, one natural flowing moment with subtle living motion (weight shifts, breathing,
+  blinks, fabric/hair movement) that fits in about 8 seconds. Do not write the dialogue in it.
+  "camera": a smooth, motivated framing with subtle natural movement or calm breathing stillness.
 - "image_prompt": @IMGSPEC@
 @IMGRULES@
 
