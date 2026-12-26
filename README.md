@@ -8,6 +8,7 @@ Your story -> beats -> dialogue -> stills -> MiniMax H3 clips (ComfyUI or fal.ai
 
 ## What it does
 - **Plans the film.** The writer reads your story and splits it into beats (scenes). In narrative mode it decides how many scenes the story needs; in timer mode you choose the length.
+- **Sets a consistent video look.** Choose from illustrated animation styles or realistic live-action looks, preview each style with a sample image, or keep the writer's choice and edit a custom style prompt.
 - **Writes the dialogue** (English by default, any language) and keeps each scene's speech to about 10 seconds, the most one video clip can carry. Longer exchanges are split into several scenes: the speaker, the reply, a cutaway.
 - **Keeps the cast consistent.** Add photos of your characters and places, at several ages if needed. Each scene picks the right ones. A group photo can stand in for several people at once, and a costume plan keeps every character's clothes the same until the story changes them.
 - **Makes the stills** with Qwen-Image 2.1, P-H3 or Ideogram. The writer writes each scene's image prompt in the format that model expects.

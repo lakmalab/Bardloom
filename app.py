@@ -316,7 +316,7 @@ def new_project(name):
         "id": pid, "name": name or "Untitled film", "created": now(), "updated": now(),
         "theme": "", "notes": "", "duration_sec": 120, "clip_seconds": c["clip_seconds"],
         "language": c["language"], "aspect_ratio": default_aspect,
-        "style_pref": "", "auto_length": True, "expand_story": "auto",
+        "style_pref": "", "style_choice": "writer", "auto_length": True, "expand_story": "auto",
         "title": "", "logline": "", "style_bible": "", "treatment": {},
         "characters": [], "locations": [], "refs": [], "beats": [], "costumes": {}, "sets": {}, "use_costumes": True, "avoid": "", "start_from_stills": False, "pin_next_still": False, "schema": 4,
     }
@@ -2255,7 +2255,7 @@ def api_projects():
     return jsonify(items)
 
 
-PROJECT_FIELDS = {"name", "theme", "notes", "duration_sec", "clip_seconds", "language", "aspect_ratio", "style_pref", "auto_length", "expand_story", "treatment", "score", "title",
+PROJECT_FIELDS = {"name", "theme", "notes", "duration_sec", "clip_seconds", "language", "aspect_ratio", "style_pref", "style_choice", "auto_length", "expand_story", "treatment", "score", "title",
                   "logline", "style_bible", "characters", "locations", "use_costumes", "auto_director", "avoid", "start_from_stills", "pin_next_still", "cut"}
 
 
