@@ -9,6 +9,7 @@ from pathlib import Path
 REF_NODE = "MiniMaxH3ReferenceToVideo"
 I2V_NODE = "MiniMaxH3ImageToVideo"
 GUIDE_NODE = "MiniMaxH3AddGuide"
+REF_TURBO_8STEP_LORA = "minimax_h3_ref2v_turbo_8step_v1.0_768p_comfyui_bf16.safetensors"
 FPS = 24
 
 INLINE_RE = re.compile(r'([^\s:"“”.…,;|/-][^:"“”]{0,40}?)\s*(?:\(([^)]*)\))?\s*[:：]\s*["“]([^"”]+)["”]')
@@ -742,7 +743,7 @@ def _prune(wf):
 
 
 def build(wf, prompt, ref_images, seconds, first_frame=None, skip_loras=(), prefix=None,
-          width=None, height=None, seed=None, child_scene=False, ref_audios=(), last_frame=None):
+          width=None, height=None, seed=None, child_scene=False, ref_audios=(), last_frame=None, steps=None):
     """Return a patched copy of the workflow.
 
     ref_images: ComfyUI file names, in <Picture N> order.
@@ -751,6 +752,20 @@ def build(wf, prompt, ref_images, seconds, first_frame=None, skip_loras=(), pref
     wf = json.loads(json.dumps(wf))
     check_workflow(wf)
     i2v = is_i2v(wf)
+    steps = int(steps) if steps is not None else None
+    if steps is not None:
+        patched_steps = False
+        for n in wf.values():
+            inputs = n.get("inputs", {})
+            if n.get("class_type") == "BasicScheduler" and "steps" in inputs:
+                inputs["steps"] = steps
+                patched_steps = True
+            elif (n.get("class_type") == "PrimitiveInt" and
+                  "step" in str(n.get("_meta", {}).get("title", "")).lower() and "value" in inputs):
+                inputs["value"] = steps
+                patched_steps = True
+        if not patched_steps:
+            raise RuntimeError("This MiniMax workflow has no supported denoising-step control.")
     ref_id = find_nodes(wf, I2V_NODE if i2v else REF_NODE)[0]
     ref = wf[ref_id]["inputs"]
     if not i2v and len(ref_images) > 9:
@@ -758,6 +773,29 @@ def build(wf, prompt, ref_images, seconds, first_frame=None, skip_loras=(), pref
 
     if child_scene and ADULT_ONLY.search(prompt):
         raise RuntimeError("This scene includes a child, so adult or body-focused wording is not allowed in it.")
+    if not i2v and steps == 8:
+        base_nodes = find_nodes(wf, "UNETLoader")
+        shifts = find_nodes(wf, "MiniMaxH3SigmaShift")
+        samplers = find_nodes(wf, "SamplerCustomAdvanced")
+        guiders = find_nodes(wf, "BasicGuider")
+        if not base_nodes or not shifts or not samplers or not guiders:
+            raise RuntimeError("The earlier workflow needs its native H3 sampler nodes for 8-step Turbo.")
+        lora_id = _free_id(wf, 9401)
+        wf[lora_id] = {"class_type": "LoraLoaderModelOnly",
+                       "inputs": {"model": [base_nodes[0], 0], "lora_name": REF_TURBO_8STEP_LORA,
+                                  "strength_model": 1.0},
+                       "_meta": {"title": "MiniMax H3 Ref2V Turbo 8-step LoRA"}}
+        for nid in shifts:
+            wf[nid]["inputs"]["model"] = [lora_id, 0]
+        for nid in guiders:
+            wf[nid]["inputs"]["model"] = [shifts[0], 0]
+        scheduler_id = _free_id(wf, 9501)
+        wf[scheduler_id] = {"class_type": "BasicScheduler",
+                            "inputs": {"scheduler": "simple", "steps": 8, "denoise": 1.0,
+                                       "model": [base_nodes[0], 0]},
+                            "_meta": {"title": "Ref2V Turbo 8-step schedule"}}
+        for nid in samplers:
+            wf[nid]["inputs"]["sigmas"] = [scheduler_id, 0]
     drop = set(skip_loras)
     def _is_turbo(node):
         return "turbo_8step" in str(node.get("inputs", {}).get("lora_name", "")).lower()
@@ -765,7 +803,10 @@ def build(wf, prompt, ref_images, seconds, first_frame=None, skip_loras=(), pref
     for nid, n in wf.items():
         if "lora" in n.get("class_type", "").lower():
             if _is_turbo(n):
-                drop.discard(nid)  # Turbo and its eight-step sampler are a matched pair.
+                if steps is not None and steps != 8:
+                    drop.add(nid)  # The eight-step Turbo LoRA must be removed for the standard schedule.
+                else:
+                    drop.discard(nid)  # Turbo and its eight-step sampler are a matched pair.
             elif child_scene or BODY_LORA.search(json.dumps(n.get("inputs", {}))):
                 drop.add(nid)
     for nid in drop:

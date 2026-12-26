@@ -89,7 +89,8 @@ Scenes with a child are kept age-appropriate and rendered without any LoRA. Body
 
 ## ComfyUI
 - Default URL `http://127.0.0.1:8188`. Start ComfyUI before rendering.
-- A MiniMax H3 video workflow is included in `default_workflows/`. To use a changed one: Workflow -> Export (API), upload it in the MiniMax slot.
+- Setup -> MiniMax video lets you choose the current H3 Image-to-Video workflow or the earlier H3 Reference-to-Video workflow. Both are included in `default_workflows/`. To use a changed current workflow: Workflow -> Export (API), then upload it in the MiniMax section.
+- The Denoising steps setting offers 8-step Turbo or 20-step standard sampling for the current workflow, and 2, 4 or 8 steps for the earlier workflow. The earlier workflow's 8-step mode needs the [Ref2V Turbo LoRA](https://huggingface.co/lightx2v/Minimax-h3-Turbo/resolve/main/minimax_h3_ref2v_turbo_8step_v1.0_768p_comfyui_bf16.safetensors) installed in `ComfyUI/models/loras/`. The 20-step current mode bypasses its 8-step Turbo LoRA.
 - The app writes its own MiniMax prompt, so the workflow's prompt upsampler is skipped.
 - Setup lists the workflow's LoRAs. Untick any you don't want applied to every clip.
 

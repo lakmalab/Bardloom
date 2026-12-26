@@ -68,6 +68,7 @@ CONFIG_PATH = DATA / "config.json"
 writer.DEBUG_FILE = DATA / "last_reply.txt"
 writer.TRUNC_FILE = DATA / "last_cut_off_reply.txt"
 DEFAULT_H3 = BASE / "default_workflows" / "video_minimax.json"
+DEFAULT_H3_REFERENCE = BASE / "default_workflows" / "video_minimax_reference.json"
 for _p in (PROJECTS, WORKFLOWS):
     _p.mkdir(parents=True, exist_ok=True)
 if FROZEN and sys.stdout is None:  # a windowless build has no console: keep messages in a file instead of crashing
@@ -97,7 +98,7 @@ DEFAULT_CONFIG = {
     },
     "mappings": {s: {} for s in SLOTS},
     "cloud": cloud.DEFAULTS,
-    "minimax": {"skip_loras": [], "show_frame_to_prompt": True, "width": 0, "height": 0, "draft_width": 1344, "draft_height": 768, "timeline": True, "max_chain": 2},
+    "minimax": {"workflow": "current", "steps_current": 8, "steps_reference": 4, "skip_loras": [], "show_frame_to_prompt": True, "width": 0, "height": 0, "draft_width": 1344, "draft_height": 768, "timeline": True, "max_chain": 2},
 }
 
 app = Flask(__name__, static_folder=str(BASE / "static"), static_url_path="/static")
@@ -1575,18 +1576,25 @@ def job_image(pid, bid, count, after=None):
 
 
 def h3_workflow():
-    """The uploaded MiniMax workflow if it is usable, otherwise the shipped H3 Turbo workflow."""
+    """Return the selected MiniMax workflow, keeping the earlier reference graph available."""
+    if cfg()["minimax"].get("workflow") == "reference":
+        if DEFAULT_H3_REFERENCE.exists():
+            wf = json.loads(DEFAULT_H3_REFERENCE.read_text("utf-8"))
+            h3.check_workflow(wf)
+            return wf, "earlier MiniMax H3 Reference-to-Video workflow"
+        raise RuntimeError("The earlier MiniMax H3 Reference-to-Video workflow is missing.")
+
     p = wf_path("video_minimax")
     if p.exists():
         wf = json.loads(p.read_text("utf-8"))
         try:
             h3.check_workflow(wf)
-            return wf, "your uploaded workflow"
+            return wf, "your uploaded current workflow"
         except RuntimeError:
             pass
     if DEFAULT_H3.exists():
-        return json.loads(DEFAULT_H3.read_text("utf-8")), "built-in MiniMax H3 Turbo workflow"
-    raise RuntimeError("Upload your MiniMax reference-to-video workflow in Setup.")
+        return json.loads(DEFAULT_H3.read_text("utf-8")), "built-in MiniMax H3 Image-to-Video workflow"
+    raise RuntimeError("No usable MiniMax H3 workflow is available. Upload an API-format workflow in Setup.")
 
 
 def _continues(proj, j):
@@ -1743,9 +1751,10 @@ def job_minimax(pid, bid, seconds, draft=False, make_final=False, test=False, ke
         if draft or width or height or aspect != "16:9":
             width, height = local_video_dimensions(width or 1344, height or 768, aspect)
         seed = seed if seed is not None else random.randint(0, 2 ** 53)
+        steps_key = "steps_reference" if mm.get("workflow") == "reference" else "steps_current"
         graph = h3.build(wf, plan["prompt"], refs, seconds, first_frame=first, ref_audios=audio, skip_loras=mm.get("skip_loras", []),
                          prefix=f"local-director/{pid}/scene{i + 1:02d}", width=width, height=height, seed=seed,
-                         child_scene=plan["child"], last_frame=last)
+                         child_scene=plan["child"], last_frame=last, steps=mm.get(steps_key))
         job["message"] = "Freeing the GPU"
         writer.unload_ollama(cfg()["llm"])
         job["message"] = f"Rendering scene {i + 1}" + (" (draft)" if draft else " (final)" if make_final else "")
@@ -2170,6 +2179,11 @@ def api_config():
                 c["minimax"][k] = (int(c["minimax"].get(k) or 0) // 32 * 32) or dflt
             c["minimax"]["timeline"] = bool(c["minimax"].get("timeline", True))
             c["minimax"]["max_chain"] = max(0, min(20, int(c["minimax"].get("max_chain") or 0)))
+            if c["minimax"].get("workflow") not in ("current", "reference"):
+                c["minimax"]["workflow"] = "current"
+            c["minimax"]["steps_current"] = 20 if int(c["minimax"].get("steps_current") or 8) == 20 else 8
+            reference_steps = int(c["minimax"].get("steps_reference") or 4)
+            c["minimax"]["steps_reference"] = reference_steps if reference_steps in (2, 4, 8) else 4
             save_cfg(c)
     return jsonify(public_cfg())
 
