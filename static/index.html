@@ -999,11 +999,17 @@ async function renderSetup(){
 }
 async function renderMinimax(){
   const m=await api('/api/minimax'),s=m.settings;
+  const stepChoices=s.workflow==='reference'?[{value:2,label:'2 — fastest'}, {value:4,label:'4 — balanced'}, {value:8,label:'8 — Turbo'}]:[{value:8,label:'8 — Turbo'}, {value:20,label:'20 — Standard'}];
+  const chosenSteps=s.workflow==='reference'?s.steps_reference:s.steps_current;
+  const stepHint=s.workflow==='reference'?'8-step Turbo needs the Ref2V LoRA file in ComfyUI/models/loras. <a href="https://huggingface.co/lightx2v/Minimax-h3-Turbo/resolve/main/minimax_h3_ref2v_turbo_8step_v1.0_768p_comfyui_bf16.safetensors" target="_blank" rel="noopener">Download the 1.96 GB adapter</a>.':'More steps take longer. The 20-step Standard option bypasses the 8-step Turbo LoRA.';
+  const lorasMarkup=m.loras.map(x=>{const locked=s.workflow!=='reference'&&chosenSteps===20&&/turbo_8step/i.test(String(x.name));return `<label class="check"><input type="checkbox" class="c_lora" value="${esc(x.node)}" ${s.skip_loras.includes(x.node)?'':'checked'} ${locked?'disabled':''}> Apply LoRA: ${esc(x.name)} (strength ${x.strength})${locked?' — off at 20 steps':''}</label>`}).join('');
   $('#mm').innerHTML=`<div><label>ComfyUI video workflow</label><select id="c_mm_workflow" onchange="setVideoWorkflow()"><option value="current" ${s.workflow!=='reference'?'selected':''}>Current: MiniMax H3 Image-to-Video</option><option value="reference" ${s.workflow==='reference'?'selected':''}>Earlier: MiniMax H3 Reference-to-Video</option></select></div>
     <div class="hint">The earlier reference workflow is included with Clapboard. This choice applies when rendering with ComfyUI; cloud video rendering keeps using the selected fal.ai model.</div>
     <div>Using <b>${esc(m.source)}</b>. The app sets the prompt, headshots, clip length, seed and pinned frames, and skips the workflow’s own prompt upsampler.</div>
     <div class="actions"><input type="file" accept=".json" id="u_mm" style="max-width:320px"><button class="b s" onclick="uploadMm()">Upload a different current workflow (API format)</button></div>
-    ${m.loras.map(x=>`<label class="check"><input type="checkbox" class="c_lora" value="${esc(x.node)}" ${s.skip_loras.includes(x.node)?'':'checked'}> Apply LoRA: ${esc(x.name)} (strength ${x.strength})</label>`).join('')}
+    <div><label>Denoising steps</label><select id="c_steps" onchange="saveConfig()">${stepChoices.map(x=>`<option value="${x.value}" ${chosenSteps===x.value?'selected':''}>${x.label}</option>`).join('')}</select></div>
+    <div class="hint">Each workflow lists the step counts supported by its sampler and model adapter. ${stepHint}</div>
+    ${lorasMarkup}
     <label class="check"><input id="c_show" type="checkbox" ${s.show_frame_to_prompt?'checked':''}> Also give the last frame to the prompt as a picture (it is always pinned as frame 1)</label>
     <div class="row"><div><label>Longest chain of clips that carry on from each other (0 = no limit)</label><input id="c_chain" type="number" min="0" max="20" value="${s.max_chain??2}"></div></div>
     <div class="hint">After this many in a row, the next clip starts fresh (with the previous last frame as a guide) instead of carrying on, because softness and drift build up along a chain.</div>
@@ -1022,7 +1028,7 @@ const saveConfig=guard(async()=>{
       openai:{url:$('#c_xurl').value,model:$('#c_xmodel').value.trim(),api_key:$('#c_xkey').value}},
     comfy:{url:$('#c_curl').value},film:{width:$('#c_w').value,height:$('#c_h').value,fps:$('#c_fps').value,ref_prefix:$('#c_pref').checked,image_model:$('#c_model').value,ph3_width:$('#c_pw').value,ph3_height:$('#c_ph').value,ideogram_width:$('#c_iw').value,ideogram_height:$('#c_ih').value,ideogram_boxes:$('#c_ibox').checked}};
   if($('#k_video'))body.cloud={video:$('#k_video').checked,stills:$('#k_stills').checked,fal_key:$('#k_fal').value,ideogram_key:$('#k_ideo').value,video_model:$('#k_model').value,draft_res:$('#k_draft').value,final_res:$('#k_final').value,aspect:$('#k_aspect').value,ideogram_speed:$('#k_speed').value,cap:$('#k_cap').value};
-  if($('#c_show'))body.minimax={workflow:$('#c_mm_workflow').value,skip_loras:[...document.querySelectorAll('.c_lora')].filter(e=>!e.checked).map(e=>e.value),show_frame_to_prompt:$('#c_show').checked,width:+$('#c_mw').value,height:+$('#c_mh').value,draft_width:+$('#c_dw').value,draft_height:+$('#c_dh').value,timeline:$('#c_tl').checked,max_chain:+$('#c_chain').value};
+  if($('#c_show'))body.minimax={workflow:$('#c_mm_workflow').value,[$('#c_mm_workflow').value==='reference'?'steps_reference':'steps_current']:+$('#c_steps').value,skip_loras:[...document.querySelectorAll('.c_lora')].filter(e=>!e.checked).map(e=>e.value),show_frame_to_prompt:$('#c_show').checked,width:+$('#c_mw').value,height:+$('#c_mh').value,draft_width:+$('#c_dw').value,draft_height:+$('#c_dh').value,timeline:$('#c_tl').checked,max_chain:+$('#c_chain').value};
   S.config=await api('/api/config','PUT',body);drawWriter();
   for(const k of ['#c_gkey','#c_xkey','#k_fal','#k_ideo'])if($(k)&&$(k).value){$(k).value='';$(k).placeholder='leave blank to keep'}
   toast2('Saved.')});
