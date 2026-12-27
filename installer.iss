@@ -1,7 +1,7 @@
 ; Inno Setup script for the BardLoom Windows installer.
-; Build:  ISCC /DAppVersion=7u installer.iss   (after:  pyinstaller clapboard.spec --noconfirm)
+; Build:  ISCC /DAppVersion=7y installer.iss   (after:  pyinstaller clapboard.spec --noconfirm)
 #ifndef AppVersion
-  #define AppVersion "7u"
+  #define AppVersion "7y"
 #endif
 
 [Setup]

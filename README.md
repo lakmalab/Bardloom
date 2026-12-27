@@ -1,6 +1,6 @@
 # BardLoom
 
-Turn a story into a storyboard, stills and AI video clips, on your own PC or with cloud services. BardLoom is a fork of the repo Clapboard (https://github.com/ratneshjha/Clapboard). Current version: **v7u**.
+Turn a story into a storyboard, stills and AI video clips, on your own PC or with cloud services. BardLoom is a fork of the repo Clapboard (https://github.com/ratneshjha/Clapboard). Current version: **v7y**.
 
 Your story -> beats -> dialogue -> stills -> MiniMax H3 clips (ComfyUI or fal.ai) -> one finished film.
 
@@ -67,6 +67,7 @@ The app keeps your projects, settings and API keys in a `data` folder: next to t
 |---|---|---|
 | Gemini | API key from Google AI Studio, model `gemini-4-hydrogen` | Recommended. Free tier has limits; Google may use free-tier text. Thinking: low = fastest. |
 | Ollama | Ollama running, model `director` | Offline. Slower, especially the first call while the model loads. |
+| Local OpenAI-compatible | llama.cpp, LM Studio or another server, URL and model | Setup > Writer > **Fill in llama.cpp** fills `http://127.0.0.1:8080/v1`. No key is needed; set context size in the server when it starts. |
 | NVIDIA / OpenAI | API key, URL, model | Reasoning is switched off for Nemotron so it answers directly. |
 
 Press **Save**, then **Test writer**. Do this before planning a film.
@@ -139,8 +140,14 @@ Every scene uses the film's default clip length (Story tab, "Seconds per video c
 ### Full-length outfit photos (v7i)
 A headshot gives the face; a full-length photo gives the clothes. On the Story tab, open **Headshot & scene references**, and under a person's photo choose the outfit letter (the same A, B, C as in the Costumes box) and press **+ Add** to upload a full-length photo wearing that outfit. When a scene uses that outfit, the photo is sent right after the face photo. The prompts tell the model which picture is the face and which is the outfit, and to copy every garment, colour, shade and accessory (a scarf stays on if the photo shows it). If the written costume and the photo differ, the photo wins. A scene whose outfit has no photo still uses the written costume. If the workflow has too few picture slots, the outfit photos are dropped first, so the faces are always sent.
 
-### Costume plan switch (v7j)
-On the Story tab, under Costumes, untick **Let the writer plan the costumes when I plan the film**. The writer then invents no clothes: wardrobe and outfits stay empty, and the clothes come only from your photos (add full-length outfit photos under each person). You can still press "Let the writer decide the costumes" at any time.
+### Costume plan switch (v7j, updated v7y)
+On the Story tab, under Costumes, untick **Let the writer plan the costumes when I plan the film**. The writer then invents no clothes, even when a costume list is already saved. The list stays available but is ignored until you ask the writer for costumes again. Wardrobe and outfit choices stay empty, and the clothes come from your photos (add full-length outfit photos under each person). After switching it off on an existing film, press **Rewrite image prompts**, then remake the stills and clips.
+
+### Stills and places (v7v)
+Setup has a project-wide switch for whether each still looks at the previous scene's still, plus a per-scene switch. Turn chaining off to make every still from the character and place references. Chained stills can resend headshots; reference-only stills put the place photo first and keep it when workflow slots are full. A **previous changed** badge marks a still made from an older version of the prior still. The Story tab's **Locations used** panel groups places, copies an image prompt and adds or replaces a place photo.
+
+### Local writers and Hindi screens (v7v–v7y)
+Ollama models that support reasoning can use Off, Low, Medium or High. llama.cpp, LM Studio and other local OpenAI-compatible servers can be filled in from Setup; their context size is set when the server starts. Use the **हिन्दी** button in the header to translate the interface, then **English** to switch back.
 
 ### One still at a time, with approval (v7j)
 Tools -> **Make the next still (one at a time, you approve each)** makes the still for the first scene you have not approved, and only that scene. It will not start the next one until you open the scene, pick the take you like and press **Approve this still**. Each scene has a Still bar under its picture (Make still, x4 takes, My own image, Approve this still). Making a new image, or choosing another take, removes the approval. Scene cards show "still ok" once approved, and the top bar counts approved stills. "Make stills for scenes without one" still makes them all at once.
@@ -215,7 +222,7 @@ The red message says which service failed and why. The last raw reply is saved i
 - "model is thinking" for several minutes: use thinking level low (Gemini) or a smaller / non-thinking model.
 
 ## Building the installer yourself
-The repository builds the Windows installer on GitHub, so you don't need a Windows PC for it. Open the **Actions** tab, choose **Build Windows installer** and press **Run workflow**, or push a tag such as `v7u` to also publish a release. The run builds with PyInstaller (`clapboard.spec`), checks that the program starts and answers (`Clapboard.exe --selftest` and a start-up check), builds `installer.iss` with Inno Setup, and attaches the installer and a portable zip. To build by hand on Windows: `pip install -r requirements.txt pyinstaller`, then `pyinstaller clapboard.spec --noconfirm`, then `ISCC installer.iss`. The `CLAPBOARD_DATA` environment variable points the app at another data folder.
+The repository builds the Windows installer on GitHub, so you don't need a Windows PC for it. Open the **Actions** tab, choose **Build Windows installer** and press **Run workflow**, or push a tag such as `v7y` to also publish a release. The run builds with PyInstaller (`clapboard.spec`), checks that the program starts and answers (`Clapboard.exe --selftest` and a start-up check), builds `installer.iss` with Inno Setup, and attaches the installer and a portable zip. On Windows, run `build-windows.bat` to build locally; it creates a `.venv-build` environment and uses Inno Setup if installed. To build by hand: `pip install -r requirements.txt pyinstaller`, then `pyinstaller clapboard.spec --noconfirm`, then `ISCC installer.iss`. The `CLAPBOARD_DATA` environment variable points the app at another data folder.
 
 ## Updating
 With the Windows installer, just run the newer installer. For the zip version:
@@ -225,6 +232,9 @@ With the Windows installer, just run the newer installer. For the zip version:
 4. Double-click `start.bat`.
 
 ## Changelog
+- **v7y** Turning costume planning off now ignores an existing costume list without deleting it; video prompts preserve each person's own clothes when no written costume or outfit photo is selected. Added a **Locations used** panel, combined clip starts/ends, fades and music in **Film settings**, and added an interface language switch for Hindi.
+- **v7w–v7x** Scene editing can stay beside the storyboard, with a size control and Escape to close. Tools are grouped, finish actions have a menu, and local Ollama reasoning levels are available.
+- **v7v** Still chaining can be switched off for the whole project, headshots can be resent on chained stills, and place photos are sent first and kept when picture slots fill. Still staleness is shown. Extra-speech fixes start with a fresh seed; no-dialogue prompts keep mouths closed. Added a llama.cpp preset and clearer local-server context-size guidance.
 - **v7u** The app is now called **Clapboard** (it was Local Director), with a **Windows installer** and a portable zip built by GitHub, a data folder in `%APPDATA%\Clapboard\data` for the installed app, a second launch that just reopens the running app, and a free-port fallback if 7860 is busy. Three fixes: changing the fade or volume in *Join options* no longer wipes the music file, so the film keeps its music; typing letters instead of a number there gives a clear message instead of a server error; and *Extra speech* and *Positions flipped* fixes keep the clip's seed, so only that problem changes (*Face drifted* and *Wrong outfit* still start fresh).
 - **v7t** A cut-off Ollama reply is now checked: if the model is stuck repeating itself or filling the window with blank lines (a bigger context size cannot help that), the app asks again without Ollama's forced-JSON mode, and the message says what happened. The cut-off text is saved in `data/last_cut_off_reply.txt`.
 - **v7s** Fix for "Ollama ran out of room before finishing": the reply limit now fits what is left of the context window after the story and rules, and a cut-off plan is retried with fewer beats per call instead of failing. If the window is too small for the request, the message says to raise Context size in Setup > Writer (32768 if your card allows).

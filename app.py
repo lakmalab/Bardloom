@@ -35,7 +35,7 @@ import ph3img
 import writer
 import staging
 
-VERSION = "v7u"
+VERSION = "v7y"
 FROZEN = bool(getattr(sys, "frozen", False))  # True inside the installed Windows / Mac app
 BASE = Path(getattr(sys, "_MEIPASS", None) or Path(__file__).parent).resolve()  # the page, workflows and other bundled files
 
@@ -95,6 +95,8 @@ DEFAULT_CONFIG = {
         "language": "English",
         "ref_prefix": True,
         "chain_headshots": False,
+        "still_chain": True,
+        "place_first": True,
     },
     "mappings": {s: {} for s in SLOTS},
     "cloud": cloud.DEFAULTS,
@@ -1156,7 +1158,9 @@ def job_plan(pid):
                 scene_card={k: str(v) for k, v in card.items()},
                 link="new_shot"))
         for nb in beats:
-            if nb["outfits"]:
+            if not proj.get("use_costumes", True):
+                nb["wardrobe"], nb["outfits"] = "", {}
+            elif nb["outfits"]:
                 nb["wardrobe"] = writer.compose_wardrobe(proj.get("costumes"), nb["outfits"])  # references only by default; the user opts in to "continue" per scene
 
         for i in range(1, len(beats)):
@@ -1299,8 +1303,9 @@ def place_note(names, places):
     """One sentence telling Qwen which picture is the location, so it is used as the setting."""
     for k, n in enumerate(names):
         if n and n in places:
-            return (f"Picture {k + 1} shows the location ({n}): set the scene in this place and keep its layout, "
-                    f"furniture, materials and colours.")
+            return (f"Picture {k + 1} shows the location ({n}): the whole scene takes place in this exact place, so keep its "
+                    f"layout, furniture, materials, colours and surroundings as the background. Put the people into it, lit by "
+                    f"the same light, with matching shadows, scale and perspective, never pasted on top of it.")
     return ""
 
 
@@ -1345,6 +1350,11 @@ def chain_prefix(proj, beat, rnames, follows, film, prompt):
     return f"{prefix.strip()} {prompt}".strip()
 
 
+def still_chains(beat):
+    """True when this scene's still follows the previous scene's still and the project-wide switch is on."""
+    return bool(cfg()["film"].get("still_chain", True)) and beat.get("still_follow", True)
+
+
 def still_inputs(proj, beat):
     """Pictures for one Qwen still: [previous scene's still] + people + places.
 
@@ -1353,9 +1363,15 @@ def still_inputs(proj, beat):
     rfiles, rnames = ref_files_for(proj, beat)
     i = next(k for k, b in enumerate(proj["beats"]) if b["id"] == beat["id"])
     prev = proj["beats"][i - 1] if i else None
-    if not prev or not beat.get("still_follow", True) or h3.age_changed(proj, prev, beat):
+    if not prev or not still_chains(beat) or h3.age_changed(proj, prev, beat):
         places = {r["name"] for r in proj["refs"] if r.get("kind") == "place"}
-        f4, n4 = fit_slots(rfiles, rnames, 4, places)
+        mapped = sum(1 for r in ("ref1", "ref2", "ref3", "ref4") if (cfg()["mappings"].get("image") or {}).get(r))
+        f4, n4 = fit_slots(rfiles, rnames, mapped or 4, places)
+        if cfg()["film"].get("place_first", True):
+            k = next((j for j, n in enumerate(n4) if n in places), None)
+            if k:
+                f4.insert(0, f4.pop(k))
+                n4.insert(0, n4.pop(k))
         return f4, n4, False
     name = prev.get("selected_image")
     path = media_dir(proj["id"], "images") / name if name else None
@@ -1428,7 +1444,7 @@ def ph3_inputs(proj, beat):
     pairs = list(zip(rfiles, rnames))
     people = [x for x in pairs if x[1] not in places]
     plc = [x for x in pairs if x[1] in places]
-    follows = bool(prev) and beat.get("still_follow", True) and not h3.age_changed(proj, prev, beat)
+    follows = bool(prev) and still_chains(beat) and not h3.age_changed(proj, prev, beat)
     if follows:
         name = prev.get("selected_image")
         path = media_dir(proj["id"], "images") / name if name else None
@@ -1455,6 +1471,7 @@ def ph3_inputs(proj, beat):
 
 def still_plan(proj, beat):
     """What the image model will receive for this scene: picture files, picture labels and the final prompt."""
+    beat = h3.clothes_beat(proj, beat)
     if image_model() == "ideogram":
         film = cfg()["film"]
         style = ph3img.shorten(ph3img.clean(h3.proj_style(proj))) if film.get("append_style", True) else ""
@@ -1534,17 +1551,21 @@ def job_image(pid, bid, count, after=None):
                 raise RuntimeError("This scene has no image prompt yet.")
             job["progress"] = k / count
             job["message"] = f"Uploading references (take {k + 1}/{count})"
-            rfiles, _labels, _follows, prompt = still_plan(proj, beat)
+            rfiles, _labels, follows, prompt = still_plan(proj, beat)
+            bi = next(n for n, x in enumerate(proj["beats"]) if x["id"] == bid)
+            built_on = proj["beats"][bi - 1].get("selected_image") if follows and bi else None
             if cloud_on("stills"):
                 data, ext = cloud_still(job, prompt, rfiles, film, k + 1, count)
                 name = f"{bid}_{int(time.time())}_{k}{ext}"
                 (media_dir(pid, "images") / name).write_bytes(data)
 
-                def add_cloud(p, name=name):
+                def add_cloud(p, name=name, built_on=built_on):
                     b = find_beat(p, bid)
                     b["images"].append(name)
                     b["selected_image"] = name
                     b["still_ok"] = False
+                    if built_on:
+                        b.setdefault("still_from", {})[name] = built_on
                 update_project(pid, add_cloud)
                 continue
             uploaded = [upload_file(f) for f in rfiles]
@@ -1566,11 +1587,13 @@ def job_image(pid, bid, count, after=None):
             name = f"{bid}_{int(time.time())}_{k}{ext}"
             (media_dir(pid, "images") / name).write_bytes(data)
 
-            def add(p):
+            def add(p, name=name, built_on=built_on):
                 b = find_beat(p, bid)
                 b["images"].append(name)
                 b["selected_image"] = name
                 b["still_ok"] = False  # a new picture needs a fresh OK
+                if built_on:
+                    b.setdefault("still_from", {})[name] = built_on
             update_project(pid, add)
     return run
 
@@ -2169,6 +2192,8 @@ def api_config():
             c["film"]["ideogram_width"] = c["film"]["ideogram_width"] // 16 * 16
             c["film"]["ideogram_height"] = c["film"]["ideogram_height"] // 16 * 16
             c["film"]["ideogram_boxes"] = bool(c["film"].get("ideogram_boxes"))
+            for k in ("still_chain", "chain_headshots", "place_first"):
+                c["film"][k] = bool(c["film"].get(k, k != "chain_headshots"))
             c["film"]["ph3_width"] = c["film"]["ph3_width"] // 32 * 32
             c["film"]["ph3_height"] = c["film"]["ph3_height"] // 32 * 32
             if c["film"].get("image_model") not in ("qwen", "ph3", "ideogram"):
@@ -2532,6 +2557,7 @@ def film_file(pid):
 
 @app.route("/api/projects/<pid>/costume-plan", methods=["POST"])
 def api_costume_plan(pid):
+    update_project(pid, lambda p: p.update(use_costumes=True))
     load_project(pid)
     redo = bool((request.get_json(silent=True) or {}).get("redo"))
     return jsonify(job_public(submit("llm", "costumes", "Costume plan", job_costumes(pid, redo), pid)))
@@ -2966,7 +2992,7 @@ def api_images_all(pid):
         if i < start or (only_missing and b["images"]):
             last = None
             continue
-        after = last if b.get("still_follow", True) and image_model() != "ideogram" else None
+        after = last if still_chains(b) and image_model() != "ideogram" else None
         j = submit("comfy", "image", f"Still, scene {i + 1}", job_image(pid, b["id"], 1, after), pid, b["id"])
         last = j["id"]
         jobs.append(job_public(j))

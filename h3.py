@@ -95,6 +95,13 @@ def expand_ref(r):
     return out
 
 
+def clothes_beat(proj, beat):
+    """When costume planning is off, don't pass written clothing to image or video prompts."""
+    if proj.get("use_costumes", True) or not beat.get("wardrobe"):
+        return beat
+    return {**beat, "wardrobe": ""}
+
+
 def pick_body(proj, beat, r):
     """File name of the full-length (outfit) photo of this person that matches the outfit chosen for the scene, or ''."""
     bodies = r.get("bodies") or []
@@ -401,7 +408,7 @@ FIXES = {  # "What went wrong?": key -> (label, sentence added to this scene's p
     "face": ("Face drifted", "Keep every face exactly as in the reference photos: the same facial structure, skin tone and hair in every frame.", True, False),
     "outfit": ("Wrong outfit", "Each person wears exactly the clothes described and shown in the reference pictures in every frame: nothing is added, removed or changed.", True, False),
     "positions": ("Positions flipped", "Keep the positions fixed: who stands or sits on which side stays the same in every frame; nobody swaps places and nothing is mirrored.", False, False),
-    "speech": ("Extra speech", "Only the lines given above are spoken, each once, by the person named. No other words, no murmuring, no repeated lines, no speech in any other language; every other mouth stays closed.", False, True),
+    "speech": ("Extra speech", "Only the lines given above are spoken, each once, by the person named. No other words, no murmuring, no repeated lines, no speech in any other language; every other mouth stays closed.", True, True),
 }
 
 
@@ -441,6 +448,7 @@ def chain_depth(proj, i, continues, limit=0):
 
 def compose_i2v_prompt(proj, beat, members=(), timeline=True, has_last_frame=False):
     """Prompt for ComfyUI's MiniMax H3 first-frame image-to-video workflow."""
+    beat = clothes_beat(proj, beat)
     names = list(dict.fromkeys(str(x) for x in (beat.get("characters") or [])))
     tags = {name: f"<Subject {i + 1}>" for i, name in enumerate(names)}
     lower = {name.lower(): tag for name, tag in tags.items()}
@@ -474,6 +482,8 @@ def compose_i2v_prompt(proj, beat, members=(), timeline=True, has_last_frame=Fal
         details.append(tagged(stage).rstrip(".") + ".")
     if beat.get("wardrobe"):
         details.append(tagged(beat["wardrobe"]).rstrip(".") + ".")
+    else:
+        details.append("Each person wears their own clothes as shown in the reference image or first frame; nobody wears another person's clothes.")
     details.append(timed_action(action, clip_seconds(proj, beat)).strip() if timeline else action.strip())
     if has_cam_text:
         details.append(tagged(single_clip(beat["camera"])).rstrip(".") + ".")
@@ -495,7 +505,7 @@ def compose_i2v_prompt(proj, beat, members=(), timeline=True, has_last_frame=Fal
         "subject_definitions:", *definitions, "", "summary:",
         "[first-frame image-to-video] " + tagged(beat.get("summary") or beat.get("title") or "A single scene").strip(), "",
         "detailed_description:", "[Shot 1] " + " ".join(details), "",
-        "dialogue:", *(dialogue or ["No dialogue."]), "",
+        "dialogue:", *(dialogue or ["No dialogue in this clip: every mouth stays closed, with no lip movement and no voices."]), "",
         "overall_soundscape: " + (beat.get("sound") or "Quiet natural ambience matching the location."), "",
         "non_diegetic_music: N/A",
     ])
@@ -507,6 +517,7 @@ def compose_prompt(proj, beat, members, continued, frame_picture, voices=None, t
 
     members: the ticked references in the order their pictures are connected (<Picture 1>, <Picture 2>...).
     """
+    beat = clothes_beat(proj, beat)
     files = member_files(members)
     people = [c for c in members if c.get("kind") != "place"]
     firsts = [c["name"].split()[0].lower() for c in people if c["name"].split()]
@@ -542,6 +553,10 @@ def compose_prompt(proj, beat, members, continued, frame_picture, voices=None, t
                         f"skin tone and hair from <Picture {pic}> are retained exactly"
                         + (f", and the complete outfit from <Picture {body}> (every garment, accessory, colour and shade, "
                            f"including any scarf or jacket) is worn exactly as shown." if body else "."))
+            if not body and not beat.get("wardrobe"):
+                source = frame_picture if continued and frame_picture else pic
+                keep[-1] += (f" <Subject {i + 1}> wears their own clothes as seen on them in <Picture {source}>"
+                             + (", never the clothes of another subject." if len(people) > 1 else "."))
     if continued and frame_picture:
         defs.append(f"<Picture {frame_picture}> is the first frame of [Shot 1], the final frame of the previous clip.")
         keep.append(f"<Picture {frame_picture}> ([Shot 1] first frame): fully_preserved - composition, positions, "
@@ -636,7 +651,8 @@ def compose_prompt(proj, beat, members, continued, frame_picture, voices=None, t
     if beat.get("location"):
         parts.append(f"Setting: {beat['location'].rstrip('.')}. ")
     if beat.get("wardrobe"):
-        parts.append(f"{tagged(re.sub(r'\\bnow\\s+(?=wearing|dressed)', '', beat['wardrobe'], flags=re.I)).rstrip('.')}. ")
+        wardrobe_text = re.sub(r"\bnow\s+(?=wearing|dressed)", "", beat["wardrobe"], flags=re.I)
+        parts.append(f"{tagged(wardrobe_text).rstrip('.')}. ")
     parts.append((timed_action(action, clip_seconds(proj, beat)) if timeline else action.rstrip(".") + ". "))
     if has_cam_text:
         parts.append(f"{tagged(single_clip(beat['camera'])).rstrip('.')}. ")
@@ -648,7 +664,7 @@ def compose_prompt(proj, beat, members, continued, frame_picture, voices=None, t
                      f"between and after the lines, characters stay silent with natural breathing, blinks, "
                      f"and subtle listening reactions.")
     else:
-        parts.append("Nobody speaks; keep subtle natural breathing and alive micro-expressions.")
+        parts.append("Nobody speaks in this clip: every mouth stays closed, with no lip movement and no voices; only room sound and natural ambience.")
     if end_picture:
         parts.append(f" The shot ends on <Picture {end_picture}>.")
     parts.append(" " + avoid_line(proj, beat))

@@ -318,6 +318,13 @@ body.jobs-collapsed #drawer{right:48px;width:calc(100vw - 48px)}
 #drawer.open{display:flex}
 body.dialog-open{overflow:hidden}
 @media(max-width:700px){#drawerBackdrop{padding:8px}#drawer{width:calc(100vw - 16px);height:calc(100vh - 16px);border-radius:12px}.dhd{padding:10px 12px;gap:8px}.dtitle{gap:8px}.dnum{width:34px;height:34px}.dtools{gap:3px}.dtools .b{padding:4px 6px;font-size:11px}.dleft,.dright{padding:12px}}
+/* Keep the storyboard visible beside the scene editor on wide screens. */
+#drawer{top:60px;left:auto;right:306px;bottom:52px;transform:none;width:var(--dw,min(760px,52vw));height:auto;margin:0;border-radius:14px 0 0 14px;transition:width .18s}
+body.dopen main{padding-right:calc(var(--dw,min(760px,52vw)) + 336px);max-width:none;margin:0;transition:padding .18s}
+body.jobs-collapsed #drawer{right:48px}body.dopen.jobs-collapsed main{padding-right:calc(var(--dw,min(760px,52vw)) + 78px)}
+#drawer.dmin{border-radius:12px 0 0 12px;padding:0}#drawer.dmin>*:not(.dhd){display:none}
+#drawer.dmin .dhd{padding:10px 6px;justify-content:center;flex-direction:column}#drawer.dmin .dtitle h2,#drawer.dmin .dtitle .tags,#drawer.dmin .dtools>button:not(.dsz):not(.x){display:none}
+@media(max-width:900px){body.dopen main{padding-right:14px}#drawer{top:60px;left:10px;right:10px;bottom:min(32vh,300px);transform:none;width:auto;height:auto;border-radius:14px}body.jobs-collapsed #drawer{bottom:46px;right:10px}#drawer.dmin{width:auto}#drawer.dmin>*:not(.dhd){display:block}#drawer.dmin .dtitle h2,#drawer.dmin .dtitle .tags,#drawer.dmin .dtools>button:not(.dsz):not(.x){display:initial}}
 .project-layout{display:grid;grid-template-columns:164px minmax(0,1fr);gap:20px;align-items:start}
 .project-rail{position:sticky;top:82px;display:flex;flex-direction:column;gap:5px;padding:12px 8px;background:#10131a;border:1px solid var(--line);border-radius:12px}
 .rail-head{padding:3px 10px 8px;color:var(--mute);font-size:10px;font-weight:700;letter-spacing:.12em}
@@ -377,6 +384,11 @@ input:hover,select:hover,textarea:hover{border-color:#ffffff27}
 .addbody{cursor:pointer;margin:0;display:inline-block;text-align:center;white-space:nowrap;flex:none}
 .bodies .row2{display:flex;gap:6px;align-items:center}.bodies .row2 select{flex:1;min-width:0}
 .stillbar{display:flex;gap:6px;align-items:center;flex-wrap:wrap;margin:12px 0 6px}.stillbar b{margin-right:4px;font:600 13px Sora,sans-serif}
+.locrow{display:flex;align-items:center;gap:12px;padding:10px 0;border-top:1px solid var(--line)}
+#fsDlg{width:min(640px,calc(100vw - 28px));max-height:calc(100vh - 32px);overflow:auto;padding:22px;background:linear-gradient(145deg,#171a22,#10131a);color:var(--text);border:1px solid var(--line2);border-radius:14px;box-shadow:0 24px 80px #000b}
+#fsDlg::backdrop{background:#05070bd9;backdrop-filter:blur(5px)}#fsDlg h3{margin:0 0 4px;font:600 19px "Sora",sans-serif}
+#fsDlg fieldset{margin:14px 0;padding:10px 12px;border:1px solid var(--line);border-radius:9px}#fsDlg legend{padding:0 5px;color:var(--accent);font-weight:600}
+#fsDlg label.r{display:block;margin:8px 0}#fsDlg label.r input{margin-right:7px}#fsDlg label.r small{display:block;margin:3px 0 0 22px;color:var(--mute)}#fsDlg .acts{display:flex;justify-content:flex-end;gap:8px;margin-top:15px}
 </style>
 </head>
 <body>
@@ -428,7 +440,7 @@ async function init(){
 }
 function drawWriter(){
   const l=S.config.llm;
-  $('#writerSel').innerHTML=[['gemini','Gemini · '+l.gemini.model],['ollama','Ollama · '+l.ollama.model],['openai','Other API · '+l.openai.model]]
+  $('#writerSel').innerHTML=[['gemini','Gemini · '+l.gemini.model],['ollama','Ollama · '+l.ollama.model],['openai','Local / OpenAI-compatible · '+l.openai.model]]
     .map(([v,t])=>`<option value="${v}" ${l.writer===v?'selected':''}>${esc(t)}</option>`).join('');
 }
 $('#writerSel').onchange=guard(async e=>{S.config=await api('/api/config','PUT',{llm:{writer:e.target.value}});await refreshStatus();if(S.tab==='setup')renderSetup()});
@@ -458,7 +470,7 @@ function render(){
 /* ---------- STORY ---------- */
 const costText=c=>Object.entries(c||{}).map(([n,o])=>n+'\n'+Object.entries(o).map(([k,v])=>k+': '+v).join('\n')).join('\n\n');
 function scrollProjectSection(section){S.storySection=section;document.querySelectorAll('.project-section').forEach(el=>el.classList.toggle('active',el.dataset.projectSection===section));document.querySelector('.project-layout')?.classList.add('single');document.querySelectorAll('.project-rail button[data-section]').forEach(b=>b.classList.toggle('on',b.dataset.section===section))}
-const costumePlan=guard(async(redo)=>{if(redo&&!confirm('Replace the costume list with a new one from the story? Your edits to the list are lost.'))return;await api(`/api/projects/${P().id}/costume-plan`,'POST',{redo});pollJobs()});
+const costumePlan=guard(async(redo)=>{if(redo&&!confirm('Replace the costume list with a new one from the story? Your edits to the list are lost.'))return;const pid=P().id;await api(`/api/projects/${pid}/costume-plan`,'POST',{redo});S.project=await api(`/api/projects/${pid}`);renderStory();pollJobs()});
 const setsText=o=>Object.entries(o||{}).map(([k,v])=>k+': '+v).join('\n');
 const stagingPlan=guard(async()=>{await api(`/api/projects/${P().id}/staging-plan`,'POST',{});pollJobs()});
 const directorPass=guard(async(redo)=>{await api(`/api/projects/${P().id}/director-pass`,'POST',{redo:!!redo});toast2('The director is reading the written scenes…');pollJobs()});
@@ -517,6 +529,7 @@ function renderStory(){
     <label class="style-prompt-label"><span>Selected style prompt</span><span class="hint">editable</span></label><textarea id="f_style" style="min-height:100px" placeholder="Choose Custom to describe your own look, or leave empty for the writer to choose.">${esc(p.style_pref)}</textarea>${!p.style_pref&&p.style_bible?`<div class="hint"><b>The writer chose:</b> ${esc(p.style_bible)}</div>`:''}
   </div>
   ${refsCard()}
+  ${locationsCard()}
   <div class="card project-section" data-project-section="costumes" id="section-costumes" data-acc="costumes"><h2>Costumes <small>what each character wears, decided once and copied word for word into every scene</small></h2>
     <textarea id="f_cost" style="min-height:130px" placeholder="Maya&#10;A: blue denim jacket, dark trousers, loose braid&#10;B: white floral top, pink scarf, jeans&#10;Raj&#10;A: grey crew-neck t-shirt, loose trousers">${esc(costText(p.costumes))}</textarea>
     <div class="hint">One name per block, then one line per outfit (A, B, C). The writer picks the outfit letter for each scene, and changes it only when the story gives a reason. Edit freely: scenes are updated when you click away.</div>
@@ -639,6 +652,38 @@ function refsCard(){
     <button class="b p" style="width:100%;margin-top:12px" onclick="addRef()">Add to cast</button>
   </div></details></div></div>`;
 }
+const locKey=t=>String(t||'').split(/[,(]| - | – /)[0].toLowerCase().split(/\s+/).filter(Boolean).join(' ');
+function locationGroups(p){
+  const g={};
+  (p.beats||[]).forEach((b,i)=>{const k=locKey(b.location);if(!k)return;const o=g[k]=g[k]||{key:k,name:'',scenes:[],variants:new Set()};
+    if(!o.name)o.name=String(b.location).split(/[,(]| - | – /)[0].trim();o.scenes.push(i+1);o.variants.add(String(b.location).trim())});
+  return Object.values(g).map(o=>{const sets=p.sets||{},sk=Object.keys(sets).find(k=>locKey(k)===o.key);
+    const ref=(p.refs||[]).find(r=>r.kind==='place'&&[...o.variants].some(v=>{const l=v.toLowerCase(),n=r.name.toLowerCase();return n&&(l.includes(n)||n.includes(l))}));
+    return {...o,variants:[...o.variants],set:sk?sets[sk]:'',ref}});
+}
+function locationPrompt(p,o){
+  const style=(p.style_pref||p.style_bible||'').split(/(?<=[.!?])\s+/).slice(0,2).join(' ');
+  const times=o.variants.filter(v=>v.toLowerCase()!==o.name.toLowerCase());
+  return `Empty ${o.name}, no people in the frame. ${o.set?o.set.replace(/\.$/,'')+'. ':''}${times.length?'It is shown in these conditions in the film: '+times.join('; ')+'. ':''}${style?style.replace(/\s+/g,' ')+' ':''}Wide establishing shot, photorealistic, natural lighting, 16:9.`.replace(/\s+/g,' ').trim();
+}
+function locationsCard(){
+  const p=P(),g=locationGroups(p);if(!g.length)return '';
+  const done=g.filter(o=>o.ref).length;
+  return `<div class="card project-section" data-project-section="sets" data-acc="locs"><h2>Locations used <small>${g.length} place${g.length===1?'':'s'}, ${done} with a photo. A place photo is picked up by every scene that uses it</small></h2>
+    <div class="hint">Make one picture for each place, then add it here. Name matching is automatic, so you do not need to tick it scene by scene.</div>
+    ${g.map((o,i)=>`<div class="locrow">${o.ref?`<img src="${media('refs',o.ref.file)}" style="width:96px;height:54px;object-fit:cover;border-radius:6px">`:`<div class="mute" style="width:96px;height:54px;border:1px dashed var(--line2);border-radius:6px;display:grid;place-items:center;font-size:11px">no photo</div>`}
+      <div style="flex:1;min-width:0"><b>${esc(o.name)}</b> <span class="mute">scene${o.scenes.length===1?'':'s'} ${o.scenes.join(', ')}${o.variants.length>1?' · '+esc(o.variants.join(' / ')):''}</span>
+        ${o.ref&&o.ref.name.toLowerCase()!==o.name.toLowerCase()?`<div class="hint">Using the place picture “${esc(o.ref.name)}”.</div>`:''}
+        <div class="actions" style="margin-top:6px"><button class="b s" onclick="copyLocPrompt(${i})">Copy image prompt</button><label class="b s" style="cursor:pointer">${o.ref?'Replace photo':'+ Add photo'}<input type="file" accept="image/png,image/jpeg,image/webp" style="display:none" onchange="addLocPhoto(${i},this)"></label></div></div></div>`).join('')}
+  </div>`;
+}
+const copyLocPrompt=guard(async i=>{const o=locationGroups(P())[i];if(!o)return;const t=locationPrompt(P(),o);try{await navigator.clipboard.writeText(t);toast2('Image prompt copied.')}catch(e){prompt('Copy this image prompt:',t)}});
+const addLocPhoto=guard(async(i,inp)=>{const f=inp.files[0];if(!f)return;const p=P(),o=locationGroups(p)[i];if(!o)return;
+  const oldId=o.ref&&o.ref.id;
+  const fd=new FormData();fd.append('name',o.name);fd.append('kind','place');fd.append('file',f);
+  S.project=await api(`/api/projects/${p.id}/refs`,'POST',fd);
+  if(oldId)S.project=await api(`/api/projects/${p.id}/refs/${oldId}`,'DELETE');
+  renderStory();toast2('Place photo added. Scenes in this place use it now.')});
 function wireRefs(){
   const rk=$('#r_kind');if(rk){const sh=()=>{$('#r_mwrap').style.display=rk.value==='group'?'':'none';$('#r_person_fields').style.display=rk.value==='place'?'none':''};rk.onchange=sh;sh()}
   document.querySelectorAll('[data-r]').forEach(el=>el.onchange=guard(async()=>{
@@ -660,10 +705,16 @@ function beatJobs(bid){return S.jobs.filter(j=>j.bid===bid&&(j.status==='queued'
 const mmVideos=b=>b.videos.filter(v=>v.backend==='minimax');
 const startsFromStill=(p,b)=>!!(p.start_from_stills&&b.selected_image&&b.still_ok);
 function isStale(i){
-  const b=P().beats[i];if(i===0||b.link!=='continue'||!b.selected_video||ageJump(P().beats[i-1],b)||startsFromStill(P(),b))return false;
+  const b=P().beats[i];if(i===0||(b.link!=='continue'&&b.link!=='match')||!b.selected_video||ageJump(P().beats[i-1],b)||startsFromStill(P(),b))return false;
   const v=b.videos.find(x=>x.file===b.selected_video);
   const pv=P().beats[i-1],pr=pv.videos.find(x=>x.file===pv.selected_video);
-  return !!(v&&v.backend==='minimax'&&v.continued_from!==pv.selected_video&&!(pr&&pr.enhanced_of&&v.continued_from===pr.enhanced_of));
+  const src=b.link==='match'?v&&v.matched_from:v&&v.continued_from;
+  return !!(v&&v.backend==='minimax'&&src&&src!==pv.selected_video&&!(pr&&pr.enhanced_of&&src===pr.enhanced_of));
+}
+function isStillStale(i){
+  if(i<=0)return false;
+  const b=P().beats[i],built=b.still_from&&b.still_from[b.selected_image],previous=P().beats[i-1];
+  return !!(b.selected_image&&built&&previous.selected_image&&built!==previous.selected_image);
 }
 async function showCloudLine(){
   const el=document.getElementById('cloudline');if(!el||!S.project)return;
@@ -706,8 +757,11 @@ function renderBoardInner(){
             <button class="tool-card" onclick="closeToolsDialog();toggleStillStart()"><span class="tool-art art-approved">&#9989;</span><span class="tool-copy"><strong>${p.start_from_stills?'Stop starting from approved stills':'Start clips from approved stills'}</strong><small>${p.start_from_stills?"Turn off the project setting.":"Use each approved still as its scene's opening frame."} ${p.beats.filter(b=>startsFromStill({start_from_stills:true},b)).length} ready.</small></span></button>
             <button class="tool-card" onclick="closeToolsDialog();togglePinNext()"><span class="tool-art art-end">&#127937;</span><span class="tool-copy"><strong>${p.pin_next_still?"Stop ending on the next still":"End on the next scene's still"}</strong><small>Connect clips to the next scene's approved opening image.</small></span></button>
           </div></section>
-          <section class="tool-group"><div class="tool-group-head"><h3>Film &amp; delivery</h3><span>Finish, save, and share</span></div><div class="tools-grid">
-            <button class="tool-card" onclick="closeToolsDialog();cutOptions()"><span class="tool-art art-film">&#127916;</span><span class="tool-copy"><strong>Join options</strong><small>Set transitions and add or adjust music under the film.</small></span></button>
+          <section class="tool-group"><div class="tool-group-head"><h3>Finish</h3><span>Approve scenes, set the film, and export</span></div><div class="tools-grid">
+            <button class="tool-card" onclick="closeToolsDialog();approveAll()"><span class="tool-art art-check">&#9989;</span><span class="tool-copy"><strong>Approve all</strong><small>Mark every scene ready to render.</small></span></button>
+            <button class="tool-card" onclick="closeToolsDialog();joinFilm()"><span class="tool-art art-film">&#127916;</span><span class="tool-copy"><strong>Join film</strong><small>Join the selected clips into one finished film.</small></span></button>
+            <button class="tool-card" onclick="closeToolsDialog();editorExport()"><span class="tool-art art-download">&#11015;</span><span class="tool-copy"><strong>Export for editor</strong><small>Build the clips, timeline and shot list for DaVinci Resolve.</small></span></button>
+            <button class="tool-card" onclick="closeToolsDialog();filmSettings()"><span class="tool-art art-film">&#9881;</span><span class="tool-copy"><strong>Film settings</strong><small>Set clip starts and ends, transitions and music.</small></span></button>
             <button class="tool-card" onclick="closeToolsDialog();exportAll()"><span class="tool-art art-folder">&#128193;</span><span class="tool-copy"><strong>Save storyboard files</strong><small>Export the storyboard and project files to a folder.</small></span></button>
             <button class="tool-card" onclick="closeToolsDialog();makeSubs()"><span class="tool-art art-subtitles">&#128172;</span><span class="tool-copy"><strong>Make subtitles</strong><small>Create timed .srt captions, with optional translation.</small></span></button>
             ${p.subtitles&&p.subtitles.files?p.subtitles.files.map(f=>`<a class="tool-card tool-link-card" href="/film-file/${p.id}/${esc(f.file)}" onclick="closeToolsDialog()"><span class="tool-art art-download">&#11015;</span><span class="tool-copy"><strong>Download subtitles</strong><small>${esc(f.file)}${f.language?` (${esc(f.language)})`:''}</small></span></a>`).join(''):''}
@@ -716,9 +770,6 @@ function renderBoardInner(){
         </div>
       </div>
     </dialog>
-    <button class="b" onclick="approveAll()">✓ Approve all</button>
-    <button class="b" onclick="editorExport()">⬇ Export for editor</button>
-    <button class="b" onclick="joinFilm()">Join film</button>
     ${riskyLeft(p)?`<button class="b" title="The scenes most likely to go wrong (many people, hands and objects, hard camera moves, key scenes) are drafted first, each on its own, so you learn early whether the model can do them." onclick="testRisky()">🧪 Test the ${riskyLeft(p)} riskiest first</button>`:''}
     <button class="b" title="Small, quick clips to check the story, timing and staging. Cheap to throw away." onclick="renderRemaining(true)">⚡ Draft remaining</button>
     ${draftsOn(p)?`<button class="b" title="Re-renders every scene whose chosen clip is a draft at full size, in order, with the same seed." onclick="renderFinals()">✨ Make ${draftsOn(p)} draft${draftsOn(p)>1?'s':''} final</button>`:''}
@@ -730,7 +781,7 @@ function renderBoardInner(){
     const bj=beatJobs(b.id);
     const thumb=b.selected_video?`<video src="${media('videos',b.selected_video)}#t=0.1" muted preload="metadata" style="width:100%;height:100%;object-fit:cover"></video>`:b.selected_image?`<img src="${media('images',b.selected_image)}" loading="lazy">`:(b.action||b.legacy_prompt?'not rendered yet':'no script yet');
     return `<div class="scene ${S.open===b.id?'open':''}" onclick="openBeat('${b.id}')"><div class="thumb">${thumb}
-      <span class="num">${i+1}${b.link==='continue'&&i&&!startsFromStill(p,b)?' ↳':b.link==='match'&&i?' ≈':''}${startsFromStill(p,b)?' 🖼':''}</span><div class="badges">${bj.length?`<span class="badge run">⏳ ${esc(bj[0].kind)}</span>`:''}${isStale(i)?'<span class="badge w">previous changed</span>':''}${b.approved?'<span class="badge ok">✓ approved</span>':''}${b.still_ok?'<span class="badge ok">still ✓</span>':''}${b.videos.length?`<span class="badge v">🎬 ${b.videos.length}</span>`:''}${selRec(b)&&selRec(b).draft?'<span class="badge w" title="The chosen clip is a small draft">⚡ draft</span>':''}${b.risk&&b.risk.score>=3&&!b.videos.length?`<span class="badge w" title="${esc(b.risk.why.join('; '))}">⚠ risky</span>`:''}</div></div>
+      <span class="num">${i+1}${b.link==='continue'&&i&&!startsFromStill(p,b)?' ↳':b.link==='match'&&i?' ≈':''}${startsFromStill(p,b)?' 🖼':''}</span><div class="badges">${bj.length?`<span class="badge run">⏳ ${esc(bj[0].kind)}</span>`:''}${isStale(i)?'<span class="badge w">previous changed</span>':''}${isStillStale(i)?'<span class="badge w" title="This still was made from an older still of the scene before it">still: previous changed</span>':''}${b.approved?'<span class="badge ok">✓ approved</span>':''}${b.still_ok?'<span class="badge ok">still ✓</span>':''}${b.videos.length?`<span class="badge v">🎬 ${b.videos.length}</span>`:''}${selRec(b)&&selRec(b).draft?'<span class="badge w" title="The chosen clip is a small draft">⚡ draft</span>':''}${b.risk&&b.risk.score>=3&&!b.videos.length?`<span class="badge w" title="${esc(b.risk.why.join('; '))}">⚠ risky</span>`:''}</div></div>
       <div class="t"><b>${esc(b.title)}</b><div class="tags">${tagChips(b)}</div><span>${esc(b.dialogue||b.summary)}</span></div></div>`}).join('')}</div>`;
 }
 function setBoardFilter(filter){S.boardFilter=filter;renderBoard()}
@@ -751,21 +802,58 @@ const stillsFrom=guard(async()=>{const n=P().beats.length-P().beats.indexOf(curB
 const refsOnly=guard(async()=>{if(!confirm('Set every scene to start from references only (no previous last frame)?'))return;S.project=await api(`/api/projects/${P().id}/link-all`,'POST',{mode:'new_shot'});renderBoard()});
 const matchAll=guard(async()=>{if(!confirm('Set every scene to start fresh from the references, with the previous last frame only as a guide?'))return;S.project=await api(`/api/projects/${P().id}/link-all`,'POST',{mode:'match'});renderBoard()});
 const togglePinNext=guard(async()=>{const on=!P().pin_next_still;S.project=await api('/api/projects/'+P().id,'PATCH',{pin_next_still:on});toast2(on?'Clips now end on the next scene’s approved still. Re-render the scenes you want to change.':'Clips no longer end on the next still.');renderBoardIf()});
-const cutOptions=guard(async()=>{const c=P().cut||{};
-  const f=prompt('Dip to black between clips, in seconds (0 = hard cuts, e.g. 0.5):',c.fade||0);if(f===null)return;
-  let body={fade:+f||0};
-  if(c.music){const k=prompt(`Music "${c.music}" is added under the film. Volume in dB (-18 is quiet, 0 is full). Type REMOVE to take the music away:`,c.music_db??-18);if(k===null)return;
-    if(String(k).trim().toUpperCase()==='REMOVE'){S.project=await api('/api/projects/'+P().id+'/music-file','DELETE')}else body.music_db=+k}
-  else if(confirm('Add a music file under the film? (OK = choose a file, Cancel = fades only)')){const inp=document.createElement('input');inp.type='file';inp.accept='audio/*';
-    await new Promise(res=>{inp.onchange=async()=>{if(inp.files[0]){const fd=new FormData();fd.append('file',inp.files[0]);try{S.project=await api('/api/projects/'+P().id+'/music-file','POST',fd)}catch(e){toast2(e.message||String(e))}}res()};inp.oncancel=res;inp.click()})}
-  S.project=await api('/api/projects/'+P().id,'PATCH',{cut:body});toast2('Saved. Press Join film to make the cut.');renderBoardIf()});
+const filmSettings=guard(async()=>{
+  const p=P(),c=p.cut||{},bs=p.beats;
+  const cur=p.start_from_stills?'still':bs.length&&bs.every(b=>b.link==='match')?'match':bs.length&&bs.every(b=>b.link==='new_shot')?'refs':'';
+  let d=document.getElementById('fsDlg');if(d)d.remove();
+  d=document.createElement('dialog');d.id='fsDlg';
+  const nStill=bs.filter(b=>startsFromStill({start_from_stills:true},b)).length;
+  d.innerHTML=`<h3>Film settings</h3><div class="hint">These apply to the whole film. Nothing changes until you press Save.</div>
+  <fieldset><legend>How each clip starts</legend>
+   <label class="r"><input type="radio" name="fs_start" value="refs" ${cur==='refs'?'checked':''}> Start from references only<small>Every scene starts fresh from the character and place pictures. No previous last frame.</small></label>
+   <label class="r"><input type="radio" name="fs_start" value="match" ${cur==='match'?'checked':''}> Match start<small>Start fresh from the references; the previous clip's last frame guides place, positions and clothes.</small></label>
+   <label class="r"><input type="radio" name="fs_start" value="still" ${cur==='still'?'checked':''}> Start from the approved still<small>A scene with an approved still opens on that still (${nStill} ready now). The others keep their own start.</small></label>
+   ${cur?'':'<div class="hint">Scenes are set one by one right now (mixed). Pick one to set them all, or leave it as it is.</div>'}
+  </fieldset>
+  <fieldset><legend>How each clip ends</legend>
+   <label class="r"><input type="checkbox" id="fs_pin" ${p.pin_next_still?'checked':''}> End on the next scene's approved still<small>The clips meet at a known picture. In ComfyUI it is pinned as the last frame; fal.ai receives it as a reference.</small></label>
+  </fieldset>
+  <fieldset><legend>Joining the film</legend>
+   <div class="row"><label for="fs_fade">Dip to black between clips (seconds, 0 = hard cuts)</label><input id="fs_fade" type="number" min="0" max="3" step="0.1" value="${c.fade||0}" style="width:90px"></div>
+   <div class="row"><b>Music:</b> <span id="fs_mname">${c.music?esc(c.music):'none'}</span> <button class="b s" type="button" id="fs_mpick">${c.music?'Change…':'Choose a file…'}</button>${c.music?'<button class="b s" type="button" id="fs_mdel">Remove</button>':''}</div>
+   <div class="row"><label for="fs_db">Music volume (dB, -18 is quiet, 0 is full)</label><input id="fs_db" type="number" min="-40" max="0" step="1" value="${c.music_db??-18}" style="width:90px"></div>
+  </fieldset><div class="acts"><button class="b" type="button" id="fs_cancel">Cancel</button><button class="b p" type="button" id="fs_save">Save</button></div>`;
+  document.body.appendChild(d);d.showModal();
+  let musicFile=null,musicDel=false;
+  d.querySelector('#fs_cancel').onclick=()=>d.close();
+  d.querySelector('#fs_mpick').onclick=()=>{const i=document.createElement('input');i.type='file';i.accept='audio/*';i.onchange=()=>{if(i.files[0]){musicFile=i.files[0];musicDel=false;d.querySelector('#fs_mname').textContent=musicFile.name+' (will be added)'}};i.click()};
+  const md=d.querySelector('#fs_mdel');if(md)md.onclick=()=>{musicDel=true;musicFile=null;d.querySelector('#fs_mname').textContent='will be removed'};
+  d.querySelector('#fs_save').onclick=guard(async()=>{
+    const pid=P().id,mode=(d.querySelector('input[name=fs_start]:checked')||{}).value;
+    try{
+      if(mode==='refs'||mode==='match'){S.project=await api(`/api/projects/${pid}/link-all`,'POST',{mode:mode==='refs'?'new_shot':'match'});S.project=await api('/api/projects/'+pid,'PATCH',{start_from_stills:false})}
+      else if(mode==='still')S.project=await api('/api/projects/'+pid,'PATCH',{start_from_stills:true});
+      if(musicDel)S.project=await api(`/api/projects/${pid}/music-file`,'DELETE');
+      if(musicFile){const fd=new FormData();fd.append('file',musicFile);S.project=await api(`/api/projects/${pid}/music-file`,'POST',fd)}
+      const cut={fade:+d.querySelector('#fs_fade').value||0};
+      if(P().cut&&P().cut.music)cut.music_db=+d.querySelector('#fs_db').value;
+      S.project=await api('/api/projects/'+pid,'PATCH',{pin_next_still:d.querySelector('#fs_pin').checked,cut});
+      d.close();toast2('Saved. Re-render the scenes you want to change, then press Join film.');renderBoardIf();if(S.open)drawMedia();
+    }catch(e){toast2(e.message||String(e))}
+  });
+  d.addEventListener('close',()=>d.remove());
+});
 const toggleStillStart=guard(async()=>{const on=!P().start_from_stills;S.project=await api('/api/projects/'+P().id,'PATCH',{start_from_stills:on});const n=P().beats.filter(b=>startsFromStill({start_from_stills:true},b)).length;toast2(on?`On. ${n} scene${n===1?'':'s'} will open on an approved still. The rest keep their normal start.`:'Off. Scenes use their own start again.');renderBoard();if(S.open)drawMedia()});
 const exportAll=guard(async()=>{const r=await api(`/api/projects/${P().id}/export`,'POST');await api(`/api/projects/${P().id}/open-folder`,'POST',{export:true});toast2(`Exported ${r.videos} clips + storyboard to ${r.path}`)});
 
 /* ---------- SCENE DRAWER ---------- */
-function openBeat(id){S.returnFocus=document.activeElement;S.open=id;$('#drawer').classList.add('open');$('#drawerBackdrop').classList.add('open');document.body.classList.add('dialog-open');drawFields();drawMedia();document.querySelectorAll('.scene').forEach(el=>el.classList.toggle('open',el.getAttribute('onclick')===`openBeat('${id}')`));$('#drawer .dtools .x')?.focus()}
-function closeDrawer(){const restore=S.returnFocus;S.returnFocus=null;S.open=null;$('#drawer').classList.remove('open');$('#drawerBackdrop').classList.remove('open');document.body.classList.remove('dialog-open');document.querySelectorAll('.scene.open').forEach(el=>el.classList.remove('open'));if(restore?.isConnected)restore.focus()}
-document.addEventListener('keydown',e=>{if(!S.open)return;if(e.key==='Escape'){e.preventDefault();closeDrawer();return}if(e.key!=='Tab')return;const d=$('#drawer');const items=[...d.querySelectorAll('button:not(:disabled),a[href],input:not(:disabled),select:not(:disabled),textarea:not(:disabled),[tabindex]:not([tabindex="-1"])')].filter(x=>x.getClientRects().length);if(!items.length)return;const first=items[0],last=items[items.length-1];if(e.shiftKey&&document.activeElement===first){e.preventDefault();last.focus()}else if(!e.shiftKey&&document.activeElement===last){e.preventDefault();first.focus()}});
+const DSIZES={mid:'min(760px,52vw)',wide:'min(1180px,70vw)',min:'64px'};
+function applyDrawer(){const z=DSIZES[S.dsize]?S.dsize:'mid';S.dsize=z;document.documentElement.style.setProperty('--dw',DSIZES[z]);$('#drawer').classList.toggle('dmin',z==='min');document.body.classList.toggle('dopen',!!S.open)}
+function cycleDrawer(){const order=['mid','wide','min'];S.dsize=order[(order.indexOf(S.dsize||'mid')+1)%order.length];try{localStorage.setItem('cb_dsize',S.dsize)}catch(e){}applyDrawer();drawFields()}
+try{S.dsize=localStorage.getItem('cb_dsize')||'mid'}catch(e){S.dsize='mid'}
+function openBeat(id){S.returnFocus=document.activeElement;if(S.dsize==='min'){S.dsize='mid';try{localStorage.setItem('cb_dsize','mid')}catch(e){}}S.open=id;$('#drawer').classList.add('open');applyDrawer();const modal=window.innerWidth<=900;$('#drawer').setAttribute('aria-modal',String(modal));$('#drawerBackdrop').classList.toggle('open',modal);document.body.classList.toggle('dialog-open',modal);drawFields();drawMedia();document.querySelectorAll('.scene').forEach(el=>el.classList.toggle('open',el.getAttribute('onclick')===`openBeat('${id}')`));$('#drawer .dtools .x')?.focus()}
+function closeDrawer(){const restore=S.returnFocus;S.returnFocus=null;S.open=null;$('#drawer').classList.remove('open');$('#drawerBackdrop').classList.remove('open');document.body.classList.remove('dialog-open','dopen');document.querySelectorAll('.scene.open').forEach(el=>el.classList.remove('open'));if(restore?.isConnected)restore.focus()}
+document.addEventListener('keydown',e=>{if(!S.open)return;if(e.key==='Escape'){e.preventDefault();closeDrawer();return}if(e.key!=='Tab'||window.innerWidth>900)return;const d=$('#drawer');const items=[...d.querySelectorAll('button:not(:disabled),a[href],input:not(:disabled),select:not(:disabled),textarea:not(:disabled),[tabindex]:not([tabindex="-1"])')].filter(x=>x.getClientRects().length);if(!items.length)return;const first=items[0],last=items[items.length-1];if(e.shiftKey&&document.activeElement===first){e.preventDefault();last.focus()}else if(!e.shiftKey&&document.activeElement===last){e.preventDefault();first.focus()}});
 const imgModelName=()=>({ph3:'P-H3',ideogram:'Ideogram'}[S.config&&S.config.film&&S.config.film.image_model]||'Qwen');
 const loadStill=guard(async()=>{const id=S.open;if(!id||!$('#sPrompt'))return;const r=await api(`/api/projects/${P().id}/beats/${id}/still-prompt`);if(S.open===id&&$('#sPrompt')){$('#sPrompt').textContent=r.prompt||r.problem||'';$('#sPics').innerHTML=(r.pictures?r.pictures.map((n,k)=>`Picture ${k+1}: <b>${esc(n)}</b>`).join(' · ')||'No pictures: text only.':'')+(r.warnings||[]).map(w=>`<div class="warn">${esc(w)}</div>`).join('')}});
 const curBeat=()=>P()&&P().beats.find(b=>b.id===S.open);
@@ -814,7 +902,7 @@ function drawFields(){
     <details class="dacc" data-dk="prompts" ${op('prompts',false)}><summary>Prompts <span class="sum">what the video and image models receive</span></summary><div class="dbody">
      <details id="dPromptBox"><summary>MiniMax prompt that will be sent</summary><pre class="prompt" id="dPrompt">…</pre>
       <label>Your own prompt instead (leave empty to use the one above)</label><textarea data-f="prompt_override" style="min-height:70px">${esc(b.prompt_override)}</textarea></details>
-    <details open><summary>Still image / LTX</summary>
+    <details open><summary>Still image / Local video</summary>
       <label>Image prompt <button class="b s" onclick="copyP('image_prompt')">copy</button></label><textarea data-f="image_prompt" style="min-height:100px">${esc(b.image_prompt)}</textarea>
       <details id="sBox" ontoggle="if(this.open)loadStill()"><summary>Exactly what the still image model receives (${imgModelName()})</summary><div id="sPics" class="hint"></div><pre class="prompt" id="sPrompt" style="white-space:pre-wrap">…</pre><button class="b s" onclick="loadStill()">↻ Refresh</button></details>
       <label>LTX video prompt</label><textarea data-f="video_prompt">${esc(b.video_prompt)}</textarea>
@@ -823,6 +911,7 @@ function drawFields(){
       <div class="actions"><button class="b s" onclick="genImg(1)">Generate still</button><button class="b s" onclick="genImg(4)">×4 takes</button><button class="b s" onclick="$('#upImg').click()">⬆ Upload my own start image</button><input type="file" id="upImg" accept="image/png,image/jpeg,image/webp" style="display:none" onchange="uploadImg(this)"><button class="b s" onclick="stillsFrom()">Redo stills from this scene onward</button><button class="b s" onclick="genVid('ltx')">LTX video from still</button></div>
 </details></div></details>
    </div></div>`;
+  const sizeButton=document.createElement('button');sizeButton.className='b s dsz';sizeButton.title='Change scene panel size';sizeButton.textContent='Size';sizeButton.onclick=cycleDrawer;$('#drawer .dtools').prepend(sizeButton);
   document.querySelectorAll('#drawer .dacc').forEach(d=>d.addEventListener('toggle',()=>{if(d._on)store.set('ld_dacc',d.dataset.dk,d.open)}));
   requestAnimationFrame(()=>document.querySelectorAll('#drawer .dacc').forEach(d=>d._on=true));
   document.querySelectorAll('#drawer [data-block] [data-bk]').forEach(el=>el.onchange=guard(async()=>{
@@ -857,7 +946,7 @@ function drawMedia(){
   const i=P().beats.indexOf(b);
   const showVid=b.selected_video&&b._view!=='image';
   const busy=beatJobs(b.id);
-  const sig=JSON.stringify([P().start_from_stills,b.fixes,b.still_ok,b.id,showVid,b.selected_video,b.selected_image,b.images,b.videos.map(v=>v.file),b.link,b.refs,isStale(i),busy.map(j=>j.message),i&&P().beats[i-1].selected_video]);
+  const sig=JSON.stringify([P().start_from_stills,b.fixes,b.still_ok,b.id,showVid,b.selected_video,b.selected_image,b.images,b.videos.map(v=>v.file),b.link,b.refs,isStale(i),isStillStale(i),busy.map(j=>j.message),i&&P().beats[i-1].selected_video]);
   if($('#dMedia').dataset.sig===sig)return;
   $('#dMedia').dataset.sig=sig;
   const prev=i&&b.link==='continue'&&!ageJump(P().beats[i-1],b)&&!startsFromStill(P(),b)?P().beats[i-1]:null;
@@ -867,6 +956,7 @@ function drawMedia(){
     <div class="takes">${b.images.map(f=>`<div class="take ${f===b.selected_image?'sel':''}" onclick="selImg('${f}')"><img src="${media('images',f)}"><button class="x" onclick="event.stopPropagation();delMedia('${f}')">×</button></div>`).join('')}
       ${b.videos.map(v=>`<div class="take ${v.file===b.selected_video?'sel':''}" onclick="selVid('${v.file}')"><video src="${media('videos',v.file)}#t=0.1" muted preload="metadata"></video><em>${v.backend}${v.draft?' · draft':''}${v.test?' · test':''}${v.cloud?' · cloud':''}${v.enhanced?' · ×2':''}${v.short?' · ⚠ short':''}${(v.fixes||[]).length?' · fixed':''}</em><button class="x" onclick="event.stopPropagation();delMedia('${v.file}')">×</button></div>`).join('')}</div>
     ${isStale(i)?'<div class="warn">The previous scene now uses a different clip. Re-render this one so the join stays smooth.</div>':''}
+    ${isStillStale(i)?'<div class="warn">This still was made from an older still of the previous scene. Make this still again if it should follow the new one.</div>':''}
     ${prev?`<div class="hint">Starts from the last frame of scene ${i}${prev.selected_video?'':' — render that first'}.</div>`:''}
     ${guide?`<div class="hint">Starts fresh from the references. The last frame of scene ${i} is added as a guide for place, positions and clothes${guide.selected_video?'':' — render that scene first'}.</div>`:''}
     ${startsFromStill(P(),b)?'<div class="hint">🖼 Starts from this scene’s approved still (the project switch is on).</div>':''}
@@ -1000,17 +1090,19 @@ async function renderSetup(){
   const l=c.llm,g=l.gemini,o=l.ollama,x=l.openai;
   $('#main').innerHTML=`
   <div class="card" data-acc="writer"><h2>Writer <small>breaks the story into beats and writes dialogue + prompts</small></h2>
-    <label>Active writer</label><select id="c_writer">${[['gemini','Gemini (cloud, free tier)'],['ollama','Ollama (on your PC)'],['openai','Other OpenAI-compatible API (e.g. NVIDIA)']].map(([v,t])=>`<option value="${v}" ${l.writer===v?'selected':''}>${t}</option>`).join('')}</select>
+    <label>Active writer</label><select id="c_writer">${[['gemini','Gemini (cloud, free tier)'],['ollama','Ollama (on your PC)'],['openai','Local / OpenAI-compatible API (NVIDIA, llama.cpp, LM Studio)']].map(([v,t])=>`<option value="${v}" ${l.writer===v?'selected':''}>${t}</option>`).join('')}</select>
     <div class="row"><div><label>Gemini API key ${g.key_set?'<span class="pill ok">saved</span>':''}</label><input id="c_gkey" type="password" autocomplete="off" placeholder="${g.key_set?'leave blank to keep':'paste your key'}"></div>
       <div><label>Gemini model</label><input id="c_gmodel" value="${esc(g.model)}"></div>
       <div><label>Thinking level</label><select id="c_gthink">${['low','medium','high'].map(v=>`<option ${g.thinking===v?'selected':''}>${v}</option>`).join('')}</select></div></div>
     <div class="row"><div><label>Ollama URL</label><input id="c_ourl" value="${esc(o.url)}"></div>
       <div><label>Ollama model</label><input id="c_omodel" list="mods" value="${esc(o.model)}"><datalist id="mods">${models.map(m=>`<option value="${esc(m)}">`).join('')}</datalist></div>
       <div><label>Temperature</label><input id="c_otemp" type="number" step="0.1" value="${o.temperature}"></div>
-      <div><label>Context size</label><input id="c_octx" type="number" value="${o.num_ctx}"></div></div>
+      <div><label>Context size</label><input id="c_octx" type="number" value="${o.num_ctx}"></div>
+      <div><label>Reasoning</label><select id="c_orsn" title="For Ollama models that think first and support reasoning levels. Low is fastest; leave Off for ordinary models.">${[['','Off (default)'],['low','Low'],['medium','Medium'],['high','High']].map(([v,t])=>`<option value="${v}" ${(o.reasoning||'')===v?'selected':''}>${t}</option>`).join('')}</select></div></div>
     <div class="row"><div><label>Other API URL</label><input id="c_xurl" value="${esc(x.url)}"></div>
       <div><label>Model</label><input id="c_xmodel" value="${esc(x.model)}"></div>
       <div><label>API key ${x.key_set?'<span class="pill ok">saved</span>':''}</label><input id="c_xkey" type="password" autocomplete="off" placeholder="${x.key_set?'leave blank to keep':''}"></div></div>
+    <div class="hint">Using llama.cpp, LM Studio or another local server? <a href="#" onclick="llamaPreset();return false">Fill in llama.cpp</a> (URL http://127.0.0.1:8080/v1, no key needed). Set the server context when it starts (llama.cpp: <code>-c 32768</code>); the Context size box above applies only to Ollama.</div>
     <label class="check"><input id="c_review" type="checkbox" ${l.review?'checked':''}> Second pass: check positions, replies and language grammar (better, but roughly doubles writing time)</label>
     <div class="actions"><button class="b p" onclick="saveConfig()">Save settings</button><button class="b" onclick="testWriter()">Save &amp; test writer</button><span id="testOut" class="hint"></span></div>
     <div class="hint">Keys are stored only on this PC, in data/config.json. Don’t share that file.</div></div>
@@ -1045,11 +1137,21 @@ async function renderSetup(){
     <label class="check"><input id="c_ibox" type="checkbox" ${c.film.ideogram_boxes?'checked':''}> Ideogram: let the writer also place each person and object with layout boxes (bbox). Off = the model chooses positions.</label>
     <div class="hint">Ideogram reads the image prompt as JSON (description, style, background, one element per person and object). It has no reference photos, so each character’s <b>Look</b> text in the cast is what keeps their face and clothes the same from scene to scene. Fill it in for every character. Upload your Ideogram image workflow below.</div>
     <label class="check"><input id="c_pref" type="checkbox" ${c.film.ref_prefix?'checked':''}> Stills: tell the image model which reference is which</label>
+    <label class="check"><input id="c_still_chain" type="checkbox" ${c.film.still_chain!==false?'checked':''}> Stills: each still looks at the previous scene’s still. Untick to use reference photos only (prevents colours building up and faces drifting).</label>
+    <label class="check"><input id="c_chh" type="checkbox" ${c.film.chain_headshots?'checked':''}> Chained stills: send headshots again for people already in the previous still (uses more picture slots).</label>
+    <label class="check"><input id="c_pf" type="checkbox" ${c.film.place_first!==false?'checked':''}> Stills from references only: put the place photo first, so the people are placed inside it.</label>
     <div class="actions"><button class="b p" onclick="saveConfig()">Save settings</button><button class="b" onclick="saveConfig().then(()=>refreshStatus().then(renderSetup))">Save &amp; test connections</button></div></div>
   <div class="card" data-acc="wfs"><h2>Optional workflows <small>only for the image model you picked, and LTX</small></h2><div id="wfs"></div></div>`;
   await renderMinimax();
   const box=$('#wfs');box.innerHTML='';
   for(const w of WF){const d=document.createElement('div');d.className='item';d.id='wf_'+w.slot;box.appendChild(d);await renderWf(w)}
+}
+function llamaPreset(){
+  $('#c_writer').value='openai';
+  $('#c_xurl').value='http://127.0.0.1:8080/v1';
+  if(!$('#c_xmodel').value||$('#c_xmodel').value.toLowerCase().includes('nemotron'))$('#c_xmodel').value='local';
+  $('#c_xkey').value='';
+  toast2('Local writer selected. Save settings after checking the model name.');
 }
 async function renderMinimax(){
   const m=await api('/api/minimax'),s=m.settings;
@@ -1078,9 +1180,9 @@ const setVideoWorkflow=guard(async()=>{S.config=await api('/api/config','PUT',{m
 const saveConfig=guard(async()=>{
   const body={llm:{writer:$('#c_writer').value,review:$('#c_review').checked,
       gemini:{api_key:$('#c_gkey').value,model:$('#c_gmodel').value.trim(),thinking:$('#c_gthink').value},
-      ollama:{url:$('#c_ourl').value,model:$('#c_omodel').value.trim(),temperature:$('#c_otemp').value,num_ctx:$('#c_octx').value},
+      ollama:{url:$('#c_ourl').value,model:$('#c_omodel').value.trim(),temperature:$('#c_otemp').value,num_ctx:$('#c_octx').value,reasoning:$('#c_orsn').value},
       openai:{url:$('#c_xurl').value,model:$('#c_xmodel').value.trim(),api_key:$('#c_xkey').value}},
-    comfy:{url:$('#c_curl').value},film:{width:$('#c_w').value,height:$('#c_h').value,fps:$('#c_fps').value,ref_prefix:$('#c_pref').checked,image_model:$('#c_model').value,ph3_width:$('#c_pw').value,ph3_height:$('#c_ph').value,ideogram_width:$('#c_iw').value,ideogram_height:$('#c_ih').value,ideogram_boxes:$('#c_ibox').checked}};
+    comfy:{url:$('#c_curl').value},film:{width:$('#c_w').value,height:$('#c_h').value,fps:$('#c_fps').value,ref_prefix:$('#c_pref').checked,still_chain:$('#c_still_chain').checked,chain_headshots:$('#c_chh').checked,place_first:$('#c_pf').checked,image_model:$('#c_model').value,ph3_width:$('#c_pw').value,ph3_height:$('#c_ph').value,ideogram_width:$('#c_iw').value,ideogram_height:$('#c_ih').value,ideogram_boxes:$('#c_ibox').checked}};
   if($('#k_video'))body.cloud={video:$('#k_video').checked,stills:$('#k_stills').checked,fal_key:$('#k_fal').value,ideogram_key:$('#k_ideo').value,video_model:$('#k_model').value,draft_res:$('#k_draft').value,final_res:$('#k_final').value,aspect:$('#k_aspect').value,ideogram_speed:$('#k_speed').value,cap:$('#k_cap').value};
   if($('#c_show'))body.minimax={workflow:$('#c_mm_workflow').value,[$('#c_mm_workflow').value==='reference'?'steps_reference':'steps_current']:+$('#c_steps').value,skip_loras:[...document.querySelectorAll('.c_lora')].filter(e=>!e.checked).map(e=>e.value),show_frame_to_prompt:$('#c_show').checked,width:+$('#c_mw').value,height:+$('#c_mh').value,draft_width:+$('#c_dw').value,draft_height:+$('#c_dh').value,timeline:$('#c_tl').checked,max_chain:+$('#c_chain').value};
   S.config=await api('/api/config','PUT',body);drawWriter();
@@ -1112,5 +1214,6 @@ const saveMap=guard(async slot=>{const m={};document.querySelectorAll(`select[da
 
 init();
 </script>
+<script src="/static/hi.js"></script>
 </body>
 </html>

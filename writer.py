@@ -16,7 +16,7 @@ BATCH = {"gemini": 5, "openai": 3, "ollama": 2}
 DEFAULT_LLM = {
     "writer": "gemini",  # "gemini" | "ollama" | "openai"
     "gemini": {"model": "gemini-4-hydrogen", "api_key": "", "thinking": "low", "base": GEMINI_BASE},
-    "ollama": {"url": "http://127.0.0.1:11434", "model": "director", "temperature": 0.7, "num_ctx": 16384},
+    "ollama": {"url": "http://127.0.0.1:11434", "model": "director", "temperature": 0.7, "num_ctx": 16384, "reasoning": ""},
     "openai": {"url": "https://integrate.api.nvidia.com/v1", "model": "nvidia/nemotron-3-ultra-550b-a55b",
                "api_key": "", "temperature": 0.7},
     "review": False,
@@ -160,7 +160,9 @@ def _finish(text, finish, thought, name):
         else:
             msg = (f"{name} ran out of room before finishing ({len(text):,} characters written)"
                    + (" (it spent it on thinking)" if thought and len(text) < 500 else "") + "."
-                   + (" Raise Context size in Setup > Writer (32768 if your graphics card allows)." if name == "Ollama" else ""))
+                   + (" Raise Context size in Setup > Writer (32768 if your graphics card allows)." if name == "Ollama" else "")
+                   + (" The context size is set when the server starts, not here. Restart it with a bigger one"
+                      " (llama.cpp: -c 32768, LM Studio: Context Length)." if name == "Your local server" else ""))
         if TRUNC_FILE:
             try:
                 TRUNC_FILE.write_text(text, "utf-8")
@@ -227,13 +229,23 @@ def chat(llm, system, user, json_mode=True, notify=None, cancelled=None):
         if room < 1500:
             raise Truncated(f"Ollama's context size ({ctx:,}) is too small for this request (about {est:,} tokens just to read it). "
                             f"Raise Context size in Setup > Writer, for example to {max(32768, ctx * 2):,}.")
-        body = {"model": o["model"], "messages": msgs, "stream": True, "think": False, "keep_alive": "10m",
+        body = {"model": o["model"], "messages": msgs, "stream": True,
+                "think": o.get("reasoning") if o.get("reasoning") in ("low", "medium", "high") else False,
+                "keep_alive": "10m",
                 "options": {"temperature": o["temperature"], "num_ctx": ctx, "num_predict": max(1500, min(28672, room - 256)),
                             "repeat_penalty": 1.05}}
         if json_mode:
             body["format"] = "json"
         url = o["url"].rstrip("/") + "/api/chat"
-        out = _stream(url, body, {}, "Ollama", _ollama_line, 600, notify, cancelled)
+        def ask():
+            try:
+                return _stream(url, body, {}, "Ollama", _ollama_line, 600, notify, cancelled)
+            except HttpError as e:  # models without thinking support reject the option
+                if e.status == 400 and "think" in str(e).lower() and "think" in body:
+                    body.pop("think", None)
+                    return _stream(url, body, {}, "Ollama", _ollama_line, 600, notify, cancelled)
+                raise
+        out = ask()
         try:
             return _finish(*out, "Ollama")
         except Truncated as e:
@@ -242,7 +254,7 @@ def chat(llm, system, user, json_mode=True, notify=None, cancelled=None):
             if notify:  # forced-JSON mode makes some models loop: ask once more without it, the reply is parsed anyway
                 notify("Ollama got stuck. Asking again without forced JSON...")
             body.pop("format", None)
-            out = _stream(url, body, {}, "Ollama", _ollama_line, 600, notify, cancelled)
+            out = ask()
             return _finish(*out, "Ollama")
     o = llm["openai"]
     url = o["url"].rstrip("/")
@@ -254,7 +266,8 @@ def chat(llm, system, user, json_mode=True, notify=None, cancelled=None):
     # Keep this scoped to loopback servers so hosted providers are unaffected.
     if url.startswith(("http://127.0.0.1:", "http://localhost:", "http://[::1]:")):
         body["chat_template_kwargs"] = {"enable_thinking": True}
-    name = "NVIDIA" if "nvidia" in url else "the writer API"
+    local = any(h in url for h in ("127.0.0.1", "localhost", "0.0.0.0", "192.168.", "10.0."))
+    name = "NVIDIA" if "nvidia" in url else ("Your local server" if local else "the writer API")
     if "nemotron" in o["model"].lower():
         body["reasoning_effort"] = "none"  # long reasoning is slow and breaks JSON
     headers = {"Authorization": "Bearer " + (o.get("api_key") or "none")}
@@ -856,7 +869,7 @@ def parse_costumes(text):
 
 def costume_block(proj):
     c = proj.get("costumes") or {}
-    if not c and not proj.get("use_costumes", True):
+    if not proj.get("use_costumes", True):
         return ("\nCLOTHES COME FROM THE PHOTOS: the cast's reference photos show what each person wears. Do NOT invent or "
                 "describe clothes anywhere: leave every beat's \"wardrobe\" and \"outfits\" empty and write no garments in "
                 "the action or the image prompt.\n")
