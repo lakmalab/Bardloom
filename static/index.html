@@ -14,7 +14,7 @@ header{display:flex;align-items:center;gap:14px;padding:10px 20px;border-bottom:
 h1{font-size:16px;margin:0;letter-spacing:.5px}
 h1 b{color:var(--accent)}
 nav{display:flex;gap:4px}
-nav button{background:none;border:0;color:var(--mute);padding:8px 14px;border-radius:8px;cursor:pointer;font:inherit;font-weight:600}
+nav button{background:none;border:0;color:var(--mute);padding:8px 14px;border-radius:8px;cursor:pointer;font:inherit;font-weight:600;white-space:nowrap}
 nav button.on{background:var(--panel2);color:var(--text)}
 .sp{flex:1}
 .pill{padding:3px 10px;border-radius:99px;font-size:12px;background:var(--panel2);border:1px solid var(--line);color:var(--mute)}
@@ -1036,6 +1036,7 @@ function accordionize(){
   const m=$('#main');if(!m)return;const st=store.get('ld_acc');
   m.querySelectorAll('.card').forEach(c=>{
     if(c.closest('details'))return;
+    if(c.classList.contains('project-section'))return;
     const h=c.firstElementChild;if(!h||h.tagName!=='H2'||h.querySelector('input,button,select'))return;
     const key=c.dataset.acc||(S.tab+':'+h.textContent.trim().toLowerCase().slice(0,24));
     const d=document.createElement('details');d.className='acc';d.dataset.key=key;
